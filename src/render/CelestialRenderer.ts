@@ -244,6 +244,7 @@ export class CelestialRenderer {
     const depth = Number(key.split(':')[1] ?? 0)
     const mesh = new Mesh(geometry, this.materialFor(depth))
     mesh.frustumCulled = true
+    mesh.userData.kind = 'terrain'
     mesh.visible = false
     this.scene.add(mesh)
     this.cache.set(key, {

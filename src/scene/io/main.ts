@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three'
+import { BoxGeometry, CapsuleGeometry, Mesh, MeshBasicMaterial } from 'three'
 import { updateTransforms } from '../../core/container/TransformTree'
 import { Quat, Vec3 } from '../../core/math64'
 import { CelestialRenderer } from '../../render/CelestialRenderer'
@@ -15,6 +15,7 @@ import { fmt, fmtVec } from '../../demos/shared/format'
 import { PointerInput } from '../../demos/shared/input'
 import { startLoop } from '../../demos/shared/loop'
 import { orientationFromUpForward } from '../../demos/shared/orientation'
+import { IoBuilding } from './building'
 
 const PLANET_OFFSET = new Vec3(1e8, 0, 0)
 const LANDING = new Vec3(0, 0, 1)
@@ -48,9 +49,17 @@ export function startIoScene(): () => void {
     spawnShip(view.scene, body, '侦查艇', SCOUT_BLUEPRINT, offsetFlat(LANDING, -0.008, 0.001), 1.2),
   ]
   let ores = spawnOres(ships[0]!.mesh, body.seed, 0)
+  const building = new IoBuilding(view.scene, body.seed, localStorage)
+  const capsule = new Mesh(new CapsuleGeometry(0.35, 1.1, 4, 8), new MeshBasicMaterial({ color: 0xd8dde6 }))
+  capsule.frustumCulled = false
+  capsule.visible = false
+  capsule.raycast = () => {}
+  view.scene.add(capsule)
+  let firstPerson = true
   const panel = mountPanel(mount, body, () => {
     body.boundingRadius = body.radius + body.heightScale
     renderer.invalidate()
+    building.syncSeed(body.seed)
     replaceOres()
   })
   const scan = document.createElement('div')
@@ -171,6 +180,26 @@ export function startIoScene(): () => void {
     }
     mothership.mesh.updateMatrixWorld(true)
 
+    if (input.consumePress('KeyB')) building.toggle()
+    if (input.consumePress('Digit1')) building.select(1)
+    if (input.consumePress('Digit2')) building.select(2)
+    if (input.consumePress('Digit3')) building.select(3)
+    if (input.consumePress('KeyC')) {
+      firstPerson = !firstPerson
+      capsule.visible = !firstPerson
+    }
+    const placeClick = input.consumeClick(0)
+    const removeClick = input.consumeClick(2)
+    if (building.enabled && placeClick) building.place(view.camera, cameraPos, cameraRot, body.worldPos)
+    if (building.enabled && removeClick) building.remove(view.camera, cameraPos, cameraRot)
+    building.aim(view.camera, cameraPos, cameraRot, body.worldPos)
+    building.sync(view.floating)
+    if (!firstPerson) {
+      capsule.position.set(0, -0.2, -3.4)
+      capsule.quaternion.identity()
+      capsule.updateMatrix()
+    }
+
     const finalOffset = cameraPos.sub(body.worldPos)
     const finalDistance = finalOffset.length() || 1
     const finalDir = finalOffset.scale(1 / finalDistance)
@@ -181,9 +210,10 @@ export function startIoScene(): () => void {
     mount.setHud(
       [
         banner(),
-        'Alpha-1 · 木卫一生成函数',
+        'Alpha-2 · 木卫一建造',
         `天体 ${body.name} · ${body.bodyKind} · ${body.scaleClass} · 半径 ${fmt(body.radius, 0)} m（白膜缩比）`,
         'G 俯冲并在着陆后对准残骸 · WASD 飞行 · F 线框 · R 回到高空',
+        building.hud(),
         `阶段函数 ${stage}（仍只画 S2 连续壳）`,
         `海拔 ${fmt(finalAltitude, 1)} m · 高度函数 ${fmt(finalHeight, 1)} m · ioSeed ${body.seed}`,
         `叶子 ${stats.leaves} · 待生成 ${stats.pending} · 最深 ${stats.maxDepth}`,
@@ -202,6 +232,10 @@ export function startIoScene(): () => void {
     stop()
     input.dispose()
     renderer.dispose()
+    building.dispose()
+    capsule.geometry.dispose()
+    const capsuleMaterial = capsule.material
+    if (!Array.isArray(capsuleMaterial)) capsuleMaterial.dispose()
     panel.remove()
     scan.remove()
     for (const ship of ships) disposeMesh(ship.mesh)
@@ -237,6 +271,7 @@ function spawnShip(
   ship.boundingRadius = Math.hypot(halfX, halfY, halfZ)
   planet.addChild(ship)
   const mesh = createWhiteboxMesh(blocks, 1)
+  mesh.userData.kind = 'ship'
   scene.add(mesh)
   return { body: ship, mesh, direction, halfY, hover, blueprint }
 }
