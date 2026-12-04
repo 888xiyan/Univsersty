@@ -90,6 +90,7 @@ const HANDLED = new Set([
   'Escape',
   'KeyF',
   'KeyG',
+  'KeyT',
   'KeyN',
   'KeyR',
   'Space',

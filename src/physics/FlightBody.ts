@@ -1,0 +1,108 @@
+import { Quat, Vec3 } from '../core/math64'
+import { probeWorld, type ContactProbe } from './ContactProbes'
+
+export const LAND_CLEARANCE = 0.35
+export const HARD_LANDING_SPEED = 22
+export const FLIGHT_GRAVITY = 9
+export const THRUST_ACCEL = 36
+
+export interface FlightState {
+  position: Vec3
+  velocity: Vec3
+  rotation: Quat
+  shield: number
+}
+
+export interface FlightInput {
+  thrust: number
+  pitch: number
+  yaw: number
+  roll: number
+}
+
+export interface FlightWorld {
+  planetPos: Vec3 | null
+  heightAt: ((dir: Vec3) => number) | null
+  gravity: number
+}
+
+export interface FlightStep {
+  position: Vec3
+  velocity: Vec3
+  rotation: Quat
+  shield: number
+  grounded: boolean
+  impact: number
+  log: string | null
+}
+
+/**
+ * 推力加在机头方向，惯性一直留着。
+ * 着陆只看接触探针和高度函数，触地时消掉朝地心的速度。
+ */
+export function stepFlight(
+  state: FlightState,
+  input: FlightInput,
+  dt: number,
+  world: FlightWorld,
+  probes: readonly ContactProbe[],
+): FlightStep {
+  const position = state.position.clone()
+  const velocity = state.velocity.clone()
+  let rotation = state.rotation.clone()
+  let shield = state.shield
+  if (input.pitch !== 0) rotation = rotation.multiplyNew(Quat.fromAxisAngle(new Vec3(1, 0, 0), input.pitch * dt))
+  if (input.yaw !== 0) rotation = rotation.multiplyNew(Quat.fromAxisAngle(new Vec3(0, 1, 0), input.yaw * dt))
+  if (input.roll !== 0) rotation = rotation.multiplyNew(Quat.fromAxisAngle(new Vec3(0, 0, 1), input.roll * dt))
+
+  const forward = rotation.rotate(new Vec3(0, 0, -1))
+  if (input.thrust !== 0) velocity.addMut(forward.scale(THRUST_ACCEL * input.thrust * dt))
+
+  let radial = new Vec3(0, 1, 0)
+  if (world.planetPos && world.gravity !== 0) {
+    const offset = position.sub(world.planetPos)
+    if (offset.lengthSq() > 0) {
+      radial = offset.normalize()
+      velocity.addMut(radial.scale(-world.gravity * dt))
+    }
+  }
+  position.addMut(velocity.scale(dt))
+
+  let grounded = false
+  let impact = 0
+  let log: string | null = null
+  if (world.planetPos && world.heightAt) {
+    for (let pass = 0; pass < 4; pass++) {
+      let worst = 0
+      let worstDir = radial
+      for (const probe of probes) {
+        const point = probeWorld(position, rotation, probe)
+        const offset = point.sub(world.planetPos)
+        const distance = offset.length()
+        if (distance === 0) continue
+        const dir = offset.scale(1 / distance)
+        const penetration = world.heightAt(dir) + LAND_CLEARANCE - distance
+        if (penetration > worst) {
+          worst = penetration
+          worstDir = dir
+        }
+      }
+      if (worst <= 0) break
+      grounded = true
+      position.addMut(worstDir.scale(worst))
+      const inward = -velocity.dot(worstDir)
+      if (inward > 0) {
+        impact = Math.max(impact, inward)
+        velocity.addMut(worstDir.scale(inward))
+        if (inward >= HARD_LANDING_SPEED && pass === 0) {
+          const damage = Math.min(40, (inward - HARD_LANDING_SPEED) * 0.8)
+          shield = Math.max(0, shield - damage)
+          log = `硬着陆 ${inward.toFixed(0)} m/s，护盾 ${shield.toFixed(0)}`
+        }
+        velocity.scaleMut(0.82)
+      }
+    }
+  }
+
+  return { position, velocity, rotation, shield, grounded, impact, log }
+}

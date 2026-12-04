@@ -5,11 +5,13 @@ import { startStage2 } from './demos/stage2-reparenting/main'
 import { startStage3 } from './demos/stage3-planet-wireframe/main'
 import { startStage4 } from './demos/stage4-landing/main'
 import { startIoScene } from './scene/io/main'
+import { startSolScene } from './scene/sol/main'
 import { startBoot } from './app/boot/BootShell'
 
 const routes: Record<string, () => () => void> = {
   '/boot': startBoot,
   '/scene/io': startIoScene,
+  '/scene/sol': startSolScene,
   '/demo/floating-origin': startStage1,
   '/demo/reparenting': startStage2,
   '/demo/planet-wireframe': startStage3,
@@ -34,10 +36,11 @@ function renderLauncher(): void {
     <main class="launcher">
       <section class="panel">
         <h1>Univsersty</h1>
-        <p class="tag">${GAME_CONFIG.version} · ${GAME_CONFIG.channel} · 试验机 Alpha-3</p>
-        <p>从离线 Boot 进入木卫一：着陆后可以行走、采集矿石、搭基地，母舰修复进度会跟着涨。</p>
+        <p class="tag">${GAME_CONFIG.version} · ${GAME_CONFIG.channel} · 试验机 Alpha-4</p>
+        <p>木卫一上可以步行建造。太阳系里用侦查艇起飞，落到另一颗白膜星球，或者把探测车开上坡。</p>
         <ol>
           <li><a href="/boot">Boot · 离线进入</a><br />新游戏或继续，勾选母舰和侦查艇，再进入木卫一。</li>
+          <li><a href="/scene/sol">太阳系 · 飞船与探测车</a><br />木卫一起飞到近地轨道再降落。Q/E 俯仰，W/S 推力，G 换探测车。</li>
           <li><a href="/scene/io">木卫一 · 行走与建造</a><br />俯冲着陆后步行，E 采集，B 建造。Esc 可以导出调试包。</li>
           <li><a href="/demo/floating-origin">Stage 1 · 双精度与浮动原点</a><br />在 10⁹ 米处看两个方块。N 可以切到会抖动的 Float32 对照。</li>
           <li><a href="/demo/reparenting">Stage 2 · 嵌套容器与出舱</a><br />在滚转、公转的飞船里走动，走出舱体后速度连续。</li>

@@ -28,6 +28,11 @@ export function reparent(entity: SpaceContainer, newParent: SpaceContainer | nul
   entity.worldAngVel.copy(worldAngVel)
 }
 
+/** 父节点不变时，把已经写好的世界位姿折回局部。调用前世界变换要是这一帧的结果。 */
+export function commitWorldPose(entity: SpaceContainer): void {
+  writeLocalFromWorld(entity, entity.parent, entity.worldPos, entity.worldRot, entity.worldVel, entity.worldAngVel)
+}
+
 function writeLocalFromWorld(
   entity: SpaceContainer,
   parent: SpaceContainer | null,
