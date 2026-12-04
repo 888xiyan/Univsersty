@@ -1,0 +1,99 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  background: #05060a;
+  color: #d7deea;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  margin: 0;
+  height: 100%;
+}
+
+body { background: #05060a; }
+
+a { color: #8ecbff; }
+
+.launcher {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+}
+
+.panel {
+  width: min(760px, 100%);
+  background: #10141d;
+  border: 1px solid #243044;
+  border-radius: 16px;
+  padding: 28px 28px 22px;
+}
+
+.panel h1 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  letter-spacing: 0.04em;
+}
+
+.tag {
+  color: #8ea0b8;
+  margin: 0 0 18px;
+}
+
+.panel ol { margin: 0; padding-left: 20px; }
+
+.panel li { margin: 12px 0; }
+
+.panel a {
+  font-size: 18px;
+  text-decoration: none;
+}
+
+.panel a:hover { text-decoration: underline; }
+
+.panel p.note {
+  color: #8ea0b8;
+  line-height: 1.5;
+}
+
+.stage {
+  position: relative;
+  height: 100%;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  max-width: min(460px, calc(100% - 28px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(8, 12, 18, 0.78);
+  border: 1px solid rgba(140, 170, 210, 0.25);
+  line-height: 1.45;
+  font-size: 13px;
+  pointer-events: none;
+  white-space: pre-wrap;
+}
+
+.hud b { color: #f2f6fb; }
+
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 50%;
+  pointer-events: none;
+}

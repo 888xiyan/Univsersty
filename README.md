@@ -1,1 +1,31 @@
 # Univsersty
+
+单机网页版太空探索沙盒（无限宇宙 · 嵌套空间容器 · 体素建造 · 程序化生成）。
+
+## 文档
+
+| 文档 | 说明 |
+|------|------|
+| [docs/项目需求文档.md](docs/项目需求文档.md) | 产品需求（PRD） |
+| [docs/项目管理文档.md](docs/项目管理文档.md) | 最小 MVP / 试验机 / 体验服 / 正式版 |
+| [docs/开发文档.md](docs/开发文档.md) | 项目结构、技术栈、核心算法、CelestialBody 多尺度 |
+| [docs/星际公民无限地图解析.md](docs/星际公民无限地图解析.md) | 概念与对话溯源 |
+
+## 状态
+
+**0.0.0 · `mvp-lab`。** 最小 MVP 已可在本地跑通 Stage 1–4：双精度与浮动原点、嵌套容器重绑定、立方球面四叉树、噪声地表俯冲。体素舰船、剧情和后端属于后续试验机。
+
+```bash
+pnpm install
+pnpm test
+pnpm dev
+```
+
+| 路由 | 验收 |
+|------|------|
+| `/demo/floating-origin` | 距原点 10⁹ 米的两个方块贴脸不抖；N 键对照 Float32 |
+| `/demo/reparenting` | 滚转飞船内走动，出舱后位置与速度连续 |
+| `/demo/planet-wireframe` | 六面四叉树分裂 / 合并，裙边遮住接缝 |
+| `/demo/landing` | `getHeightAtDirection` 与外壳同源，俯冲停在地表之上 |
+
+演示星球放在 x = 10⁸ 米，用来同时检查浮动原点。按 N 键只在 Stage 1 里切换对照。
