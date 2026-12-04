@@ -19,6 +19,7 @@ import {
   DEFAULT_LOD,
   maxLeafDepth,
   nodeKey,
+  skirtNeeded,
   updateQuadtree,
   type LodSettings,
   type QuadNode,
@@ -32,6 +33,7 @@ const LOD_COLORS = [0x3d7ea6, 0x2a9d8f, 0x8ab832, 0xe9c46a, 0xf4a261, 0xe76f51, 
 interface ChunkRecord {
   mesh: Mesh
   center: Vec3
+  skirt: boolean
 }
 
 export interface CelestialRendererOptions {
@@ -62,6 +64,8 @@ export class CelestialRenderer {
   private readonly inFlight = new Map<number, string>()
   private readonly keyToRequest = new Map<string, number>()
   private readonly liveKeys = new Set<string>()
+  private readonly holdParent = new Set<string>()
+  private readonly requestSkirt = new Map<number, boolean>()
   private readonly workers: Worker[] = []
   private readonly shaded: MeshStandardMaterial
   private readonly wireMaterials: MeshBasicMaterial[] = []
@@ -119,7 +123,20 @@ export class CelestialRenderer {
 
     for (const node of live) {
       const key = nodeKey(node)
-      if (!this.cache.has(key) && !this.keyToRequest.has(key)) this.request(node, body)
+      const skirt = skirtNeeded(node, this.roots)
+      const cached = this.cache.get(key)
+      if (cached && cached.skirt !== skirt) {
+        this.scene.remove(cached.mesh)
+        cached.mesh.geometry.dispose()
+        this.cache.delete(key)
+        const requestId = this.keyToRequest.get(key)
+        if (requestId !== undefined) {
+          this.keyToRequest.delete(key)
+          this.inFlight.delete(requestId)
+          this.requestSkirt.delete(requestId)
+        }
+      }
+      if (!this.cache.has(key) && !this.keyToRequest.has(key)) this.request(node, body, skirt)
     }
 
     for (const [key, requestId] of this.keyToRequest) {
@@ -136,6 +153,9 @@ export class CelestialRenderer {
       this.cache.delete(key)
     }
 
+    for (const key of this.holdParent) {
+      if (!this.liveKeys.has(key)) this.holdParent.delete(key)
+    }
     const draw = new Set<string>()
     for (const root of this.roots) this.collectDraw(root, draw)
 
@@ -164,6 +184,8 @@ export class CelestialRenderer {
     this.cache.clear()
     this.keyToRequest.clear()
     this.inFlight.clear()
+    this.requestSkirt.clear()
+    this.holdParent.clear()
     this.liveKeys.clear()
     for (const root of this.roots) collapse(root)
   }
@@ -188,9 +210,10 @@ export class CelestialRenderer {
     for (const material of this.wireMaterials) material.dispose()
   }
 
-  private request(node: QuadNode, body: CelestialBody): void {
+  private request(node: QuadNode, body: CelestialBody, skirt: boolean): void {
     const id = this.nextId++
     const key = nodeKey(node)
+    this.requestSkirt.set(id, skirt)
     const surface = body.macroParams()
     const request: ChunkBuildRequest = {
       type: 'BUILD_CHUNK',
@@ -208,6 +231,7 @@ export class CelestialRenderer {
       continentFrequency: surface.continentFrequency,
       volcanoFrequency: surface.volcanoFrequency,
       volcanoMix: surface.volcanoMix,
+      skirt,
     }
     this.keyToRequest.set(key, id)
     this.inFlight.set(id, key)
@@ -230,7 +254,9 @@ export class CelestialRenderer {
 
   private finish(message: ChunkBuildResponse): void {
     const key = this.inFlight.get(message.id)
+    const skirt = this.requestSkirt.get(message.id) ?? true
     this.inFlight.delete(message.id)
+    this.requestSkirt.delete(message.id)
     if (!key || this.keyToRequest.get(key) !== message.id || !this.liveKeys.has(key)) return
     this.keyToRequest.delete(key)
 
@@ -250,6 +276,7 @@ export class CelestialRenderer {
     this.cache.set(key, {
       mesh,
       center: new Vec3(message.center[0], message.center[1], message.center[2]),
+      skirt,
     })
   }
 
@@ -280,6 +307,12 @@ export class CelestialRenderer {
       return
     }
     if (!this.isCovered(node)) {
+      this.holdParent.delete(key)
+      if (this.cache.has(key)) out.add(key)
+      return
+    }
+    if (!this.holdParent.has(key)) {
+      this.holdParent.add(key)
       if (this.cache.has(key)) out.add(key)
       return
     }

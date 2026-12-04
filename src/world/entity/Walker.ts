@@ -5,7 +5,7 @@ export const CAPSULE_HEIGHT = 1.8
 export const EYE_HEIGHT = 1.65
 export const WALK_SPEED = 4.6
 
-/** 体素体积。局部坐标里 (x,y,z) 占据 [x,x+1]³，Y 轴要大致顺着人物的上方向才参与推开。 */
+/** 体素体积。局部坐标里 (x,y,z) 占据 [x,x+1]³。推开在体积自己的格子里做，不要求局部 Y 贴着天顶。 */
 export interface BlockVolume {
   worldToLocal(world: Vec3): Vec3
   localToWorld(local: Vec3): Vec3
@@ -21,7 +21,18 @@ export function radialUp(feet: Vec3, planet: Vec3): Vec3 {
 export function plantOnSurface(point: Vec3, planet: Vec3, heightAt: (dir: Vec3) => number): Vec3 {
   const offset = point.sub(planet)
   const dir = offset.lengthSq() === 0 ? new Vec3(0, 0, 1) : offset.normalize()
-  return planet.add(dir.scale(heightAt(dir)))
+  const planted = planet.add(dir.scale(heightAt(dir)))
+  const { east, north } = planarBasis(dir)
+  let lift = 0
+  for (const axis of [east, east.scale(-1), north, north.scale(-1)]) {
+    const sample = planted.add(axis.scale(CAPSULE_RADIUS))
+    const delta = sample.sub(planet)
+    const distance = delta.length()
+    if (distance === 0) continue
+    const gap = heightAt(delta.scale(1 / distance)) - distance
+    if (gap > lift) lift = gap
+  }
+  return lift > 0 ? planted.add(dir.scale(lift)) : planted
 }
 
 export function planarBasis(up: Vec3): { east: Vec3; north: Vec3 } {
@@ -74,7 +85,7 @@ export function stepWalk(
     next = resolveAgainst(next, supportUp, volume)
     supportUp = radialUp(next, planet)
   }
-  if (supported(next, volumes)) return next
+  if (supported(next, supportUp, volumes)) return next
   return plantOnSurface(next, planet, heightAt)
 }
 
@@ -116,20 +127,17 @@ export function pushCapsule(
   return new Vec3(x, y, z)
 }
 
-function resolveAgainst(feet: Vec3, up: Vec3, volume: BlockVolume): Vec3 {
+function resolveAgainst(feet: Vec3, _up: Vec3, volume: BlockVolume): Vec3 {
   const local = volume.worldToLocal(feet)
-  const ahead = volume.worldToLocal(feet.add(up))
-  const axis = ahead.sub(local)
-  if (axis.lengthSq() < 1e-8 || Math.abs(axis.normalize().y) < 0.7) return feet
   const pushed = pushCapsule(local, CAPSULE_RADIUS, CAPSULE_HEIGHT, volume.occupies.bind(volume))
   return volume.localToWorld(pushed)
 }
 
-function supported(feet: Vec3, volumes: readonly BlockVolume[]): boolean {
+function supported(feet: Vec3, up: Vec3, volumes: readonly BlockVolume[]): boolean {
+  const below = feet.sub(up.scale(0.12))
   for (const volume of volumes) {
-    const local = volume.worldToLocal(feet)
-    const y = Math.floor(local.y - 0.05)
-    if (volume.occupies(Math.floor(local.x), y, Math.floor(local.z))) return true
+    const local = volume.worldToLocal(below)
+    if (volume.occupies(Math.floor(local.x), Math.floor(local.y), Math.floor(local.z))) return true
   }
   return false
 }

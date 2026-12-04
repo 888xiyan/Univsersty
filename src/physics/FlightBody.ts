@@ -1,4 +1,5 @@
 import { Quat, Vec3 } from '../core/math64'
+import { lookRotation } from '../game/camera/look'
 import { probeWorld, type ContactProbe } from './ContactProbes'
 
 export const LAND_CLEARANCE = 0.35
@@ -38,7 +39,7 @@ export interface FlightStep {
 
 /**
  * 推力加在机头方向，惯性一直留着。
- * 着陆只看接触探针和高度函数，触地时消掉朝地心的速度。
+ * 着陆只看接触探针和高度函数。穿进地表时沿接触法线推出，并把机头从坡里收回。
  */
 export function stepFlight(
   state: FlightState,
@@ -90,6 +91,7 @@ export function stepFlight(
       if (worst <= 0) break
       grounded = true
       position.addMut(worstDir.scale(worst))
+      rotation = alignHull(rotation, worstDir)
       const inward = -velocity.dot(worstDir)
       if (inward > 0) {
         impact = Math.max(impact, inward)
@@ -105,4 +107,13 @@ export function stepFlight(
   }
 
   return { position, velocity, rotation, shield, grounded, impact, log }
+}
+
+/** 保留航向，把俯仰和横滚收到接触法线上。只在探针还埋着的时候收，离地后玩家仍能抬头。 */
+function alignHull(rotation: Quat, normal: Vec3): Quat {
+  const n = normal.lengthSq() === 0 ? new Vec3(0, 1, 0) : normal.normalize()
+  const forward = rotation.rotate(new Vec3(0, 0, -1))
+  const flat = forward.sub(n.scale(forward.dot(n)))
+  if (flat.lengthSq() < 1e-8) return rotation
+  return new Quat().slerp(rotation, lookRotation(n, flat), 0.55)
 }

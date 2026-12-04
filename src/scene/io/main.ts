@@ -23,8 +23,8 @@ import { FeedbackPanel, installConsoleTrace } from '../../app/feedback/FeedbackP
 import { NovaCue, parseNovaScript } from '../../app/narrative/NovaScript'
 import { clearIoSave, loadProgress, manifestKey, readManifest, repairFromCollected, saveProgress, writeManifest } from '../../app/SaveManager'
 import { normalizeLoadout } from '../../app/boot/LoadoutState'
-import { lookRotation } from '../../game/camera/look'
-import { EYE_HEIGHT, facing, hollowInterior } from '../../world/entity/Walker'
+import { lookRotation, orientOnSurface } from '../../game/camera/look'
+import { EYE_HEIGHT, facing, hollowInterior, radialUp, yawToward } from '../../world/entity/Walker'
 import type { BlockVolume } from '../../world/entity/Walker'
 
 const PLANET_OFFSET = new Vec3(1e8, 0, 0)
@@ -198,11 +198,11 @@ export function startIoScene(): () => void {
     }
 
     if (!onFoot.active) {
-      cameraRot.copy(Quat.fromAxisAngle(new Vec3(0, 1, 0), yaw)).multiply(Quat.fromAxisAngle(new Vec3(1, 0, 0), pitch))
       radial.copy(cameraPos).subMut(body.worldPos)
       let distance = radial.length()
       if (distance === 0) radial.set(0, 0, 1)
       else radial.scaleMut(1 / distance)
+      cameraRot.copy(orientOnSurface(radial, yaw, pitch))
       const surface = body.getHeightAtDirection(radial)
       const altitude = distance - surface
 
@@ -240,16 +240,17 @@ export function startIoScene(): () => void {
           cameraPos.copy(framed.position)
           yaw = framed.yaw
           pitch = framed.pitch
-          cameraRot
-            .copy(Quat.fromAxisAngle(new Vec3(0, 1, 0), yaw))
-            .multiply(Quat.fromAxisAngle(new Vec3(1, 0, 0), pitch))
+          radial.copy(cameraPos).subMut(body.worldPos)
+          if (radial.lengthSq() === 0) radial.set(0, 0, 1)
+          else radial.normalizeMut()
+          cameraRot.copy(orientOnSurface(radial, yaw, pitch))
           beginWalk()
         }
       }
       if (!paused && input.consumePress('KeyV') && altitude < 160) beginWalk()
     } else if (!paused && input.consumePress('KeyV')) {
       const forward = onFoot.cameraRot.rotate(new Vec3(0, 0, -1))
-      const angles = yawPitchFromForward(forward)
+      const angles = yawPitchFromForward(forward, onFoot.up)
       yaw = angles.yaw
       pitch = angles.pitch
       cameraPos.copy(onFoot.cameraPos)
@@ -508,7 +509,7 @@ function frameBesideWreck(planet: CelestialBody, ship: ShipAnchor): { position: 
     .addMut(new Vec3(0, 0, 18))
     .addMut(new Vec3(-30, 6, 0))
   const look = ship.body.worldPos.clone().subMut(eye)
-  const angles = yawPitchFromForward(look)
+  const angles = yawPitchFromForward(look, radialUp(eye, planet.worldPos))
   return { position: eye, yaw: angles.yaw, pitch: angles.pitch }
 }
 
@@ -590,15 +591,11 @@ function renderScan(scan: HTMLElement, ores: readonly OreAnchor[], nearest: numb
   })
 }
 
-function yawPitchFromForward(forward: Vec3): { yaw: number; pitch: number } {
-  const len = forward.length() || 1
-  const fx = forward.x / len
-  const fy = forward.y / len
-  const fz = forward.z / len
-  const pitch = Math.asin(Math.min(1, Math.max(-1, fy)))
-  const cos = Math.cos(pitch)
-  if (Math.abs(cos) < 1e-4) return { yaw: 0, pitch }
-  return { yaw: Math.atan2(-fx / cos, -fz / cos), pitch }
+function yawPitchFromForward(forward: Vec3, up: Vec3): { yaw: number; pitch: number } {
+  const y = up.lengthSq() === 0 ? new Vec3(0, 1, 0) : up.normalize()
+  const dir = forward.lengthSq() === 0 ? new Vec3(0, 0, -1) : forward.normalize()
+  const pitch = Math.asin(Math.min(1, Math.max(-1, dir.dot(y))))
+  return { yaw: yawToward(y, dir), pitch }
 }
 
 function offsetFlat(base: Vec3, east: number, north: number): Vec3 {

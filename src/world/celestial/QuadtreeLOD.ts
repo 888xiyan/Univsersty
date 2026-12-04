@@ -109,13 +109,18 @@ function refine(
 ): number {
   const { center, edge } = measureNode(node, radius, heightAt)
   const ratio = cameraLocal.distance(center) / Math.max(edge, 1e-4)
-  // 背面最多分到 2 层。贴近地表时整颗星球都离相机不远，不能按距离把背面也拆到最细。
-  const facingCamera = cameraLocal.dot(center) > center.lengthSq() * 0.25
+  // 已经拆开的块要用更低的阈值才算转到背面，避免在 0.25 这条线上一帧拆掉整棵子树。
+  const align = center.lengthSq() === 0 ? 1 : cameraLocal.dot(center) / center.lengthSq()
+  const facingCamera = node.children ? align > 0.05 : align > 0.25
   const depthLimit = facingCamera ? settings.maxDepth : Math.min(settings.maxDepth, 2)
 
   if (node.children) {
-    if (ratio > settings.kMerge || node.depth >= depthLimit) {
+    if (ratio > settings.kMerge) {
       node.children = null
+      return budget
+    }
+    if (node.depth >= depthLimit) {
+      collapseOneLevel(node)
       return budget
     }
     for (const child of node.children) {
@@ -154,4 +159,46 @@ export function maxLeafDepth(roots: readonly QuadNode[]): number {
   let max = 0
   for (const leaf of collectLeaves(roots)) max = Math.max(max, leaf.depth)
   return max
+}
+
+/** 和相邻块相差超过 1 层时才需要裙边。差 1 层的接缝不再每分一次拉一条假表面。 */
+export function skirtNeeded(node: QuadNode, roots: readonly QuadNode[]): boolean {
+  const edges: Array<[number, number]> = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ]
+  for (const [du, dv] of edges) {
+    if (node.depth - depthBeside(node, roots, du, dv) > 1) return true
+  }
+  return false
+}
+
+function collapseOneLevel(node: QuadNode): void {
+  if (!node.children) return
+  if (node.children.every((child) => !child.children)) {
+    node.children = null
+    return
+  }
+  for (const child of node.children) collapseOneLevel(child)
+}
+
+function depthBeside(node: QuadNode, roots: readonly QuadNode[], du: number, dv: number): number {
+  const u = node.u + du * node.size
+  const v = node.v + dv * node.size
+  if (u < -1 || u > 1 || v < -1 || v > 1) return node.depth
+  return depthAt(roots, node.face, u, v)
+}
+
+function depthAt(roots: readonly QuadNode[], face: QuadNode['face'], u: number, v: number): number {
+  let current: QuadNode | undefined = roots.find((root) => root.face === face)
+  while (current?.children) {
+    const cu = u >= current.u ? 1 : 0
+    const cv = v >= current.v ? 1 : 0
+    const next: QuadNode | undefined = current.children[cv * 2 + cu]
+    if (!next) break
+    current = next
+  }
+  return current ? current.depth : 0
 }

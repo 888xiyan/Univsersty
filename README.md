@@ -12,10 +12,11 @@
 | [docs/世界观与角色设定.md](docs/世界观与角色设定.md) | **Nova** 与主角文明（待补充） |
 | [docs/架构更新说明.md](docs/架构更新说明.md) | Delta、资产包、时空沙盒、**Boot/素材库/管理推送** |
 | [docs/星际公民无限地图解析.md](docs/星际公民无限地图解析.md) | 概念与对话溯源 |
+| [docs/feedback/](docs/feedback/) | 试验机试玩反馈记录 |
 
 ## 状态
 
-**0.1.0-alpha.4 · `alpha`。** 试验机 Alpha-4：Sector (0,0,0) 白膜太阳系用解析轨道摆位。侦查艇有推力、惯性和探针着陆，探测车用四轮贴坡，飞进机库会改挂父节点。星图还没做。
+**0.1.0-alpha.5 · `alpha`。** 试验机 Alpha-5：星图可选 Sector，T/M/D 噪声在相邻格子之间渐变。离开太阳系会落到由 `sectorSeed` 决定的调试星上。
 
 ```bash
 pnpm install
@@ -28,6 +29,8 @@ pnpm dev
 | `/boot` | 离线新游戏或继续，勾选 L1 母舰 / 侦查艇后进入木卫一 |
 | `/scene/io` | 俯冲着陆后步行，不穿方块；E 采集后母舰修复增加；B 建造，刷新后基地和进度还在 |
 | `/scene/sol` | 木卫一起飞到近地轨道再降落；父链随天体切换；探测车在坡上不悬空 |
+| `/scene/starmap` | 选中 Sector 并显示坐标和种子；T/M/D 热力图在相邻格子间渐变 |
+| `/scene/sector` | 「离开太阳系」后落到调试白膜星，探针停在地表之上 |
 | `/demo/floating-origin` | 距原点 10⁹ 米的两个方块贴脸不抖；N 键对照 Float32 |
 | `/demo/reparenting` | 滚转飞船内走动，出舱后位置与速度连续 |
 | `/demo/planet-wireframe` | 六面四叉树分裂 / 合并，裙边遮住接缝 |

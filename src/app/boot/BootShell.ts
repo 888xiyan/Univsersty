@@ -38,6 +38,7 @@ export function startBoot(): () => void {
     <div class="boot-actions">
       <button type="button" data-new>新游戏</button>
       <button type="button" data-continue>继续</button>
+      <a href="/scene/starmap">星图</a>
       <a href="/scene/sol">太阳系试飞</a>
       <a href="/">演示目录</a>
     </div>

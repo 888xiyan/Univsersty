@@ -39,6 +39,19 @@ describe('P1 P2 飞船着陆', () => {
     expect(next.shield).toBeLessThan(100)
     expect(next.log).toContain('硬着陆')
   })
+
+  it('机头插进地表时会被收回接触法线', () => {
+    let state = flight(new Vec3(0, 101.2, 0), new Vec3(0, -1, 0))
+    state.rotation = state.rotation.multiplyNew(Quat.fromAxisAngle(new Vec3(1, 0, 0), -0.8))
+    const before = state.rotation.rotate(new Vec3(0, 0, -1)).dot(new Vec3(0, 1, 0))
+    expect(before).toBeLessThan(-0.4)
+    for (let step = 0; step < 8; step++) {
+      state = stepFlight(state, { thrust: 0, pitch: 0, yaw: 0, roll: 0 }, 0.05, flatWorld(), PROBES)
+    }
+    const after = state.rotation.rotate(new Vec3(0, 0, -1)).dot(state.position.normalize())
+    expect(after).toBeGreaterThan(before + 0.2)
+    expect(lowestProbe(state)).toBeGreaterThanOrEqual(99.9)
+  })
 })
 
 describe('P3 探测车贴地', () => {
@@ -59,6 +72,19 @@ describe('P3 探测车贴地', () => {
     }
     const up = pose.rotation.rotate(new Vec3(0, 1, 0))
     expect(Math.abs(up.dot(new Vec3(0, 0, 1)))).toBeLessThan(0.999)
+  })
+
+  it('轮子跨过窄脊时车腹不被埋进高度函数', () => {
+    const planet = new Vec3()
+    const spec = { wheelbase: 4, track: 2, ride: 0.8 }
+    const heightAt = (dir: Vec3) => {
+      const n = dir.normalize()
+      return 200 + (Math.hypot(n.x, n.y) < 0.004 ? 5 : 0)
+    }
+    const pose = poseRover(planet, heightAt, new Vec3(0, 0, 200), 0, spec)
+    const belly = pose.position.add(pose.rotation.rotate(new Vec3(0, -spec.ride + 0.15, 0)))
+    const dir = belly.sub(planet).normalize()
+    expect(belly.length() - heightAt(dir)).toBeGreaterThan(-0.4)
   })
 })
 
@@ -101,6 +127,31 @@ describe('P4 P5 角点推回', () => {
       null,
     )
     expect(again.pushed).toBe(false)
+  })
+
+  it('角点在空格里、车体中心进墙时仍被推出', () => {
+    const corners = [
+      new Vec3(-1.2, -0.4, -0.4),
+      new Vec3(1.2, -0.4, -0.4),
+      new Vec3(-1.2, 0.4, -0.4),
+      new Vec3(1.2, 0.4, -0.4),
+      new Vec3(-1.2, -0.4, 0.4),
+      new Vec3(1.2, -0.4, 0.4),
+      new Vec3(-1.2, 0.4, 0.4),
+      new Vec3(1.2, 0.4, 0.4),
+    ]
+    const hit = pushVehicleCorners(
+      new Vec3(),
+      Quat.identity(),
+      corners,
+      1,
+      (x, y, z) => x === 0 && y === 0 && z === 0,
+      (point) => point,
+      (point) => point,
+      null,
+    )
+    expect(hit.pushed).toBe(true)
+    expect(hit.position.length()).toBeGreaterThan(0.5)
   })
 })
 

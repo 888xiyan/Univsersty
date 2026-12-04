@@ -10,6 +10,8 @@ import { PointerInput } from '../../demos/shared/input'
 import { startLoop } from '../../demos/shared/loop'
 import { createView } from '../../demos/shared/view'
 import { driveCameraLocal } from '../../game/camera/drive'
+import { HorizonIndicator } from '../../game/hud/HorizonIndicator'
+import { readHorizonVisible, writeHorizonVisible } from '../../game/hud/attitude'
 import { lookRotation } from '../../game/camera/look'
 import { boxProbes } from '../../physics/ContactProbes'
 import { FLIGHT_GRAVITY, stepFlight, type FlightState } from '../../physics/FlightBody'
@@ -34,6 +36,10 @@ export function startSolScene(): () => void {
   view.camera.near = 0.15
   view.camera.updateProjectionMatrix()
   const input = new PointerInput(mount.canvas)
+  const stage = mount.canvas.parentElement
+  if (!stage) throw new Error('缺少舞台')
+  let showHorizon = readHorizonVisible(localStorage)
+  const horizon = new HorizonIndicator(stage, showHorizon)
   const renderer = new CelestialRenderer(view.scene, { wireframe: false, gridRes: 5, maxDepth: 5 })
   const system = createSolSystem()
   const io = system.byId.get('io')!
@@ -89,6 +95,11 @@ export function startSolScene(): () => void {
 
   const stop = startLoop((dt) => {
     if (input.consumePress('KeyT')) timeScale = timeScale === 1 ? 200 : 1
+    if (input.consumePress('KeyH')) {
+      showHorizon = !showHorizon
+      writeHorizonVisible(localStorage, showHorizon)
+      horizon.setVisible(showHorizon)
+    }
     if (input.consumePress('KeyC')) firstPerson = !firstPerson
     if (input.consumePress('KeyG') && (grounded || mode === 'rover')) {
       if (mode === 'ship') {
@@ -222,7 +233,9 @@ export function startSolScene(): () => void {
         'Alpha-4 · 太阳系',
         `档案 Sector (0, 0, 0) · 所在 Sector (${sector[0]}, ${sector[1]}, ${sector[2]})`,
         `父链 ${parentChain(ship).join(' / ')}`,
-        mode === 'ship' ? '侦查艇 · W/S 推力 · A/D 偏航 · Q/E 俯仰 · C 人称 · G 下车 · T 时间' : '探测车 · W/S 行驶 · A/D 转向 · G 回船 · C 人称',
+        mode === 'ship'
+          ? `侦查艇 · W/S 推力 · A/D 偏航 · Q/E 俯仰 · C 人称 · G 下车 · T 时间 · H 水平仪${showHorizon ? '开' : '关'}`
+          : `探测车 · W/S 行驶 · A/D 转向 · G 回船 · C 人称 · H 水平仪${showHorizon ? '开' : '关'}`,
         here === null ? '深空' : `海拔 ${fmt(here, 1)} m · ${grounded ? '贴地' : '飞行'} · ${planet?.name ?? ''}`,
         `速度 ${fmt(ship.worldVel.length(), 1)} m/s · 护盾 ${shield.toFixed(0)} · T ${time.toFixed(0)} s · ${timeScale}×`,
         `焦点 ${focus.body.name} · 叶子 ${stats.leaves} · 在场 ${loaded.join('、')}`,
@@ -230,11 +243,14 @@ export function startSolScene(): () => void {
         log || '机库是母舰旁边的线框盒子，飞进去会改挂到机库',
       ].join('\n'),
     )
+    const horizonUp = planet ? radialUp(ship.worldPos, planet.worldPos) : new Vec3(0, 1, 0)
+    horizon.update(ship.worldRot, horizonUp)
     view.renderer.render(view.scene, view.camera)
   })
 
   return () => {
     stop()
+    horizon.dispose()
     input.dispose()
     renderer.dispose()
     disposeMesh(shipMesh)
@@ -286,9 +302,9 @@ function frameCamera(
   const position = planet
     ? clampSpringArm(head, desired, planet.worldPos, (dir) => planet.getHeightAtDirection(dir), () => false)
     : desired
-  const up = ship.worldRot.rotate(new Vec3(0, 1, 0))
+  const horizon = planet ? radialUp(ship.worldPos, planet.worldPos) : ship.worldRot.rotate(new Vec3(0, 1, 0))
   const look = head.sub(position)
-  return { position, rotation: lookRotation(up, look.lengthSq() > 1e-8 ? look : ship.worldRot.rotate(new Vec3(0, 0, -1))) }
+  return { position, rotation: lookRotation(horizon, look.lengthSq() > 1e-8 ? look : ship.worldRot.rotate(new Vec3(0, 0, -1))) }
 }
 
 function altitudeOf(point: Vec3, planet: CelestialBody | null): number | null {

@@ -18,6 +18,8 @@ export interface ChunkBuildRequest {
   continentFrequency?: number
   volcanoFrequency?: number
   volcanoMix?: number
+  /** 缺省拉裙边。只有和邻块差了两层以上才设为 true。 */
+  skirt?: boolean
 }
 
 export interface ChunkBuildResponse {

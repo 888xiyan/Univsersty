@@ -1,4 +1,4 @@
 export const GAME_CONFIG = {
-  version: '0.1.0-alpha.4',
+  version: '0.1.0-alpha.5',
   channel: import.meta.env.VITE_APP_CHANNEL || 'alpha',
 } as const

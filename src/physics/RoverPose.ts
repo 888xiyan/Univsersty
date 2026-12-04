@@ -87,11 +87,15 @@ function plantWheels(
   planet: Vec3,
   heightAt: (dir: Vec3) => number,
 ): Vec3 {
+  const belly = -spec.ride + 0.15
   const wheels = [
     new Vec3(-spec.track / 2, -spec.ride, -spec.wheelbase / 2),
     new Vec3(spec.track / 2, -spec.ride, -spec.wheelbase / 2),
     new Vec3(-spec.track / 2, -spec.ride, spec.wheelbase / 2),
     new Vec3(spec.track / 2, -spec.ride, spec.wheelbase / 2),
+    new Vec3(0, belly, 0),
+    new Vec3(0, belly, spec.wheelbase * 0.25),
+    new Vec3(0, belly, -spec.wheelbase * 0.25),
   ]
   let gap = Infinity
   let dir = new Vec3(0, 1, 0)

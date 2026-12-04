@@ -26,12 +26,13 @@ export function buildChunkMesh(req: ChunkBuildRequest): ChunkMeshData {
   const segments = Math.max(1, req.gridRes)
   const vertRes = segments + 1
   const gridCount = vertRes * vertRes
-  const skirtCount = (segments + 1) * 4
+  const useSkirt = req.skirt !== false
+  const skirtCount = useSkirt ? (segments + 1) * 4 : 0
   const vertexCount = gridCount + skirtCount
   const positions = new Float32Array(vertexCount * 3)
   const normals = new Float32Array(vertexCount * 3)
   const colors = new Float32Array(vertexCount * 3)
-  const indices = new Uint32Array(segments * segments * 6 + segments * 4 * 6)
+  const indices = new Uint32Array(segments * segments * 6 + (useSkirt ? segments * 4 * 6 : 0))
 
   const size = 2 / (1 << req.depth)
   const uMin = -1 + req.ix * size
@@ -98,26 +99,28 @@ export function buildChunkMesh(req: ChunkBuildRequest): ChunkMeshData {
     }
   }
 
-  let skirtVertex = gridCount
-  const emitEdge = (at: (step: number) => number) => {
-    const base = skirtVertex
-    for (let step = 0; step <= segments; step++) {
-      pullSkirt(at(step), skirtVertex++, positions, normals, colors, center, skirtDepth)
+  if (useSkirt) {
+    let skirtVertex = gridCount
+    const emitEdge = (at: (step: number) => number) => {
+      const base = skirtVertex
+      for (let step = 0; step <= segments; step++) {
+        pullSkirt(at(step), skirtVertex++, positions, normals, colors, center, skirtDepth)
+      }
+      for (let step = 0; step < segments; step++) {
+        const a = at(step)
+        const b = at(step + 1)
+        const sa = base + step
+        const sb = base + step + 1
+        pushTri(a, b, sb)
+        pushTri(a, sb, sa)
+      }
     }
-    for (let step = 0; step < segments; step++) {
-      const a = at(step)
-      const b = at(step + 1)
-      const sa = base + step
-      const sb = base + step + 1
-      pushTri(a, b, sb)
-      pushTri(a, sb, sa)
-    }
-  }
 
-  emitEdge((step) => step)
-  emitEdge((step) => segments * vertRes + step)
-  emitEdge((step) => step * vertRes)
-  emitEdge((step) => step * vertRes + segments)
+    emitEdge((step) => step)
+    emitEdge((step) => segments * vertRes + step)
+    emitEdge((step) => step * vertRes)
+    emitEdge((step) => step * vertRes + segments)
+  }
 
   return {
     positions,

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Vec3 } from '../src/core/math64'
+import { lookRotation, orientOnSurface } from '../src/game/camera/look'
+import { OnFoot } from '../src/scene/io/onFoot'
 import { allowOnlineWrite, defaultNetworkMode } from '../src/app/boot/NetworkMode'
 import { normalizeLoadout } from '../src/app/boot/LoadoutState'
 import { buildDebugBundle, rememberConsoleLine } from '../src/app/feedback/debugBundle'
@@ -42,12 +44,75 @@ describe('walker', () => {
     expect(local.x + CAPSULE_RADIUS).toBeLessThanOrEqual(0.001)
   })
 
+  it('陡坡上脚旁的采样也会被抬到高度函数外面', () => {
+    const planet = new Vec3()
+    const heightAt = (dir: Vec3) => 100 + 80 * dir.normalize().x
+    const feet = plantOnSurface(new Vec3(0, 0, 100), planet, heightAt)
+    const up = feet.normalize()
+    const side = new Vec3(up.z, 0, -up.x).normalize()
+    const sample = feet.add(side.scale(CAPSULE_RADIUS))
+    const sampleDir = sample.sub(planet).normalize()
+    expect(sample.length()).toBeGreaterThanOrEqual(heightAt(sampleDir) - 1e-4)
+  })
+
+  it('局部 Y 不贴着天顶的体积也会把人推出去', () => {
+    const planet = new Vec3()
+    const volume: BlockVolume = {
+      worldToLocal: (world) => new Vec3(world.z - 100, world.x, world.y),
+      localToWorld: (local) => new Vec3(local.y, local.z, local.x + 100),
+      occupies: (x, y, z) => x === 0 && y === 0 && z === 0,
+    }
+    let feet = new Vec3(0.2, 0.2, 100.2)
+    for (let step = 0; step < 8; step++) feet = stepWalk(feet, 0, 0, 0, 1 / 60, planet, () => 100, [volume])
+    const local = volume.worldToLocal(feet)
+    const inside =
+      local.x > -CAPSULE_RADIUS &&
+      local.x < 1 + CAPSULE_RADIUS &&
+      local.y > 0 &&
+      local.y < CAPSULE_RADIUS + 1.8 &&
+      local.z > -CAPSULE_RADIUS &&
+      local.z < 1 + CAPSULE_RADIUS &&
+      volume.occupies(Math.floor(local.x), Math.floor(local.y), Math.floor(local.z))
+    expect(inside).toBe(false)
+  })
+
   it('空舱算进舱，实心格和舱外不算', () => {
     const bounds = { min: [0, 0, 0] as const, max: [4, 3, 6] as const }
     const solid = (x: number) => x === 0
     expect(hollowInterior(new Vec3(1.2, 1.2, 1.2), bounds, solid)).toBe(true)
     expect(hollowInterior(new Vec3(0.2, 1.2, 1.2), bounds, solid)).toBe(false)
     expect(hollowInterior(new Vec3(8, 1, 1), bounds, solid)).toBe(false)
+  })
+})
+
+describe('视角俯仰', () => {
+  it('带俯仰的视线会留在相机的 -Z 上', () => {
+    const up = new Vec3(0, 1, 0)
+    const pitch = 0.45
+    const look = new Vec3(0, Math.sin(pitch), -Math.cos(pitch))
+    const rotation = lookRotation(up, look)
+    const forward = rotation.rotate(new Vec3(0, 0, -1))
+    expect(Math.asin(Math.min(1, Math.max(-1, forward.dot(up))))).toBeCloseTo(pitch, 5)
+  })
+
+  it('绕天顶的 yaw 和 pitch 能还原成同一条视线', () => {
+    const up = new Vec3(0, 0, 1)
+    const rotation = orientOnSurface(up, 0.7, -0.4)
+    const forward = rotation.rotate(new Vec3(0, 0, -1))
+    expect(Math.asin(Math.min(1, Math.max(-1, forward.dot(up))))).toBeCloseTo(-0.4, 5)
+    const level = orientOnSurface(up, 0.7, 0).rotate(new Vec3(0, 0, -1))
+    const flat = forward.sub(up.scale(forward.dot(up))).normalize()
+    expect(flat.dot(level.normalize())).toBeGreaterThan(0.999)
+  })
+
+  it('第三人称抬头时相机跟着抬', () => {
+    const foot = new OnFoot()
+    foot.firstPerson = false
+    foot.enter(new Vec3(0, 0, 100), 0)
+    foot.pitch = 0.6
+    foot.step(1 / 60, 0, 0, new Vec3(), () => 100, [], false)
+    const forward = foot.cameraRot.rotate(new Vec3(0, 0, -1))
+    expect(forward.dot(new Vec3(0, 0, 1))).toBeGreaterThan(0.2)
   })
 })
 

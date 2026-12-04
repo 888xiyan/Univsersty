@@ -108,6 +108,154 @@ a { color: #8ecbff; }
   pointer-events: none;
 }
 
+.horizon {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  z-index: 2;
+  width: 196px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-align: center;
+}
+
+.horizon.is-hidden { display: none; }
+
+.horizon-dial {
+  position: relative;
+  width: 196px;
+  height: 196px;
+}
+
+.horizon-bezel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 2px solid rgba(236, 228, 206, 0.9);
+  background: #0b1c33;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), inset 0 0 0 7px rgba(8, 12, 18, 0.45);
+}
+
+.horizon-roll {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 640px;
+  height: 640px;
+  margin: -320px 0 0 -320px;
+}
+
+.horizon-shift {
+  position: absolute;
+  inset: 0;
+}
+
+.horizon-sky,
+.horizon-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+}
+
+.horizon-sky {
+  top: 0;
+  background: linear-gradient(#163e86, #3d8fd4);
+}
+
+.horizon-ground {
+  bottom: 0;
+  background: linear-gradient(#c4894e, #6b3e22);
+}
+
+.horizon-line {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 50%;
+  height: 3px;
+  margin-top: -2px;
+  background: #f7f4ea;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
+}
+
+.horizon-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 2px;
+  margin: -1px 0 0 -32px;
+  background: rgba(247, 244, 234, 0.92);
+}
+
+.horizon-mark[data-step='10'] { width: 40px; margin-left: -20px; }
+.horizon-mark[data-step='20'] { width: 52px; margin-left: -26px; }
+
+.horizon-mark span {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: -7px;
+  color: #f7f4ea;
+  font-size: 11px;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.horizon-scale,
+.horizon-index {
+  position: absolute;
+  inset: 0;
+}
+
+.horizon-scale i {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  background: rgba(244, 239, 226, 0.9);
+  transform-origin: 1px 98px;
+}
+
+.horizon-scale i.major { height: 14px; }
+
+.horizon-index i {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  margin-left: -6px;
+  border-right: 6px solid transparent;
+  border-left: 6px solid transparent;
+  border-top: 9px solid #f0c14e;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
+}
+
+.horizon-aircraft {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  width: 92px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(#f0c14e, #f0c14e) left center / 34px 4px no-repeat,
+    linear-gradient(#f0c14e, #f0c14e) right center / 34px 4px no-repeat,
+    linear-gradient(#f0c14e, #f0c14e) center center / 10px 10px no-repeat;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.75));
+}
+
+.horizon-readout {
+  margin-top: 6px;
+  color: #f4e7c4;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px #000;
+}
+
 .debug-panel {
   position: absolute;
   top: 14px;
@@ -225,4 +373,59 @@ a { color: #8ecbff; }
   border: 1px solid #3d516c;
   border-radius: 8px;
   padding: 8px 12px;
+}
+.boot-actions button.selected { border-color: #f2c14e; color: #f4e7c4; }
+.boot-actions button:disabled { opacity: 0.45; }
+
+.starmap { width: min(980px, 100%); }
+.starmap-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 420px) minmax(280px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.starmap .boot-actions { flex-wrap: wrap; }
+.starmap .boot-actions button,
+.starmap .boot-actions a { white-space: nowrap; flex: 0 0 auto; }
+.starmap-stage { perspective: 900px; }
+.holo {
+  position: relative;
+  aspect-ratio: 1;
+  transform: rotateX(50deg) rotateZ(-14deg);
+  border: 1px solid rgba(130, 190, 255, 0.45);
+  box-shadow: 0 0 36px rgba(80, 150, 255, 0.16);
+  background: #070b12;
+}
+.holo canvas { width: 100%; height: 100%; display: block; }
+.sector-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  grid-template-rows: repeat(15, 1fr);
+}
+.sector-grid button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.sector-grid button.selected { outline: 2px solid #f4e7c4; outline-offset: -2px; }
+.starmap-readout {
+  position: relative;
+  z-index: 1;
+  background: #10141d;
+  border-radius: 12px;
+  padding: 4px 8px 8px;
+}
+.starmap-readout .summary { color: #f4e7c4; }
+.starmap-back {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(8, 12, 18, 0.82);
+  border: 1px solid rgba(140, 170, 210, 0.35);
 }

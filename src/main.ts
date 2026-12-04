@@ -6,12 +6,16 @@ import { startStage3 } from './demos/stage3-planet-wireframe/main'
 import { startStage4 } from './demos/stage4-landing/main'
 import { startIoScene } from './scene/io/main'
 import { startSolScene } from './scene/sol/main'
+import { startStarmap } from './scene/starmap/main'
+import { startSectorScene } from './scene/sector/main'
 import { startBoot } from './app/boot/BootShell'
 
 const routes: Record<string, () => () => void> = {
   '/boot': startBoot,
   '/scene/io': startIoScene,
   '/scene/sol': startSolScene,
+  '/scene/starmap': startStarmap,
+  '/scene/sector': startSectorScene,
   '/demo/floating-origin': startStage1,
   '/demo/reparenting': startStage2,
   '/demo/planet-wireframe': startStage3,
@@ -36,9 +40,10 @@ function renderLauncher(): void {
     <main class="launcher">
       <section class="panel">
         <h1>Univsersty</h1>
-        <p class="tag">${GAME_CONFIG.version} · ${GAME_CONFIG.channel} · 试验机 Alpha-4</p>
-        <p>木卫一上可以步行建造。太阳系里用侦查艇起飞，落到另一颗白膜星球，或者把探测车开上坡。</p>
+        <p class="tag">${GAME_CONFIG.version} · ${GAME_CONFIG.channel} · 试验机 Alpha-5</p>
+        <p>星图上能选 Sector、看温度金属和星云的连续颜色，再跳到一颗调试星降落。太阳系和木卫一建造还在。</p>
         <ol>
+          <li><a href="/scene/starmap">星图 · 噪声场</a><br />选三个 Sector，看 T/M/D。离开太阳系会落到一颗由种子决定的白膜星。</li>
           <li><a href="/boot">Boot · 离线进入</a><br />新游戏或继续，勾选母舰和侦查艇，再进入木卫一。</li>
           <li><a href="/scene/sol">太阳系 · 飞船与探测车</a><br />木卫一起飞到近地轨道再降落。Q/E 俯仰，W/S 推力，G 换探测车。</li>
           <li><a href="/scene/io">木卫一 · 行走与建造</a><br />俯冲着陆后步行，E 采集，B 建造。Esc 可以导出调试包。</li>

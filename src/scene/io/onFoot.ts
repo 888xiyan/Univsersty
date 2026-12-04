@@ -67,8 +67,8 @@ export class OnFoot {
       this.cameraRot = lookRotation(this.up, look)
       return
     }
-    const desired = desiredThirdPerson(this.feet, this.up, face.forward.scale(-1))
+    const desired = desiredThirdPerson(this.feet, this.up, look.scale(-1))
     this.cameraPos = clampSpringArm(head, desired, planet, heightAt, (point) => pointBlocked(point, volumes))
-    this.cameraRot = lookRotation(this.up, head.add(face.forward.scale(6)).sub(this.cameraPos))
+    this.cameraRot = lookRotation(this.up, head.add(look.scale(6)).sub(this.cameraPos))
   }
 }

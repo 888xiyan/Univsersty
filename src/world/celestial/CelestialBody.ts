@@ -64,9 +64,15 @@ export class CelestialBody extends SpaceContainer {
     return sampleMacro(dir, this.macroParams())
   }
 
-  /** 碰撞与外壳顶点的径向高度。O(1) 噪声采样，不做射线-网格相交。 */
+  /**
+   * 碰撞与外壳顶点的径向高度。没有近地体素柱时就是宏观噪声。
+   * 柱心用柱高，边界带里和宏观高度混合。
+   */
   getHeightAtDirection(dir: Vec3): number {
-    return this.macroFunction(dir).height
+    const macro = this.macroFunction(dir).height
+    const voxel = this.voxelChunks.sample(dir)
+    if (!voxel) return macro
+    return macro + (voxel.height - macro) * voxel.weight
   }
 
   getTerrainHeight(latDeg: number, lonDeg: number): number {

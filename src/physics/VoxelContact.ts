@@ -65,8 +65,9 @@ export function pushVehicleCorners(
   if (filter && !aabbOverlap(filter, cornersAabb(worldCorners))) {
     return { position: position.clone(), pushed: false, clearVelocity: false }
   }
-  for (const corner of worldCorners) {
-    const local = worldToLocal(corner)
+  for (const corner of hullSamples(corners)) {
+    const world = position.add(rotation.rotate(corner))
+    const local = worldToLocal(world)
     const ix = Math.floor(local.x / blockSize)
     const iy = Math.floor(local.y / blockSize)
     const iz = Math.floor(local.z / blockSize)
@@ -91,4 +92,38 @@ export function pushVehicleCorners(
     return { position: position.add(shifted), pushed: true, clearVelocity: true }
   }
   return { position: position.clone(), pushed: false, clearVelocity: false }
+}
+
+/** 角点之外再查车体中心和六个面心。角点在空格里、肚子已经进墙时也能被推出来。 */
+function hullSamples(corners: readonly Vec3[]): Vec3[] {
+  if (corners.length === 0) return []
+  let x = 0
+  let y = 0
+  let z = 0
+  for (const corner of corners) {
+    x += corner.x
+    y += corner.y
+    z += corner.z
+  }
+  const inv = 1 / corners.length
+  const center = new Vec3(x * inv, y * inv, z * inv)
+  let hx = 0
+  let hy = 0
+  let hz = 0
+  for (const corner of corners) {
+    hx = Math.max(hx, Math.abs(corner.x - center.x))
+    hy = Math.max(hy, Math.abs(corner.y - center.y))
+    hz = Math.max(hz, Math.abs(corner.z - center.z))
+  }
+  const samples = [...corners, center]
+  if (hx === 0 && hy === 0 && hz === 0) return samples
+  samples.push(
+    new Vec3(center.x + hx, center.y, center.z),
+    new Vec3(center.x - hx, center.y, center.z),
+    new Vec3(center.x, center.y + hy, center.z),
+    new Vec3(center.x, center.y - hy, center.z),
+    new Vec3(center.x, center.y, center.z + hz),
+    new Vec3(center.x, center.y, center.z - hz),
+  )
+  return samples
 }

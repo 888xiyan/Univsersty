@@ -7,6 +7,7 @@ import {
   collectLeaves,
   createPlanetRoots,
   maxLeafDepth,
+  skirtNeeded,
   updateQuadtree,
 } from '../src/world/celestial/QuadtreeLOD'
 import { representationStage } from '../src/world/celestial/RepresentationLOD'
@@ -36,6 +37,21 @@ describe('CelestialBody', () => {
     const other = new CelestialBody({ radius: 8_000, heightScale: 400, seed: 99 })
     expect(other.getHeightAtDirection(dir)).not.toBe(sample.height)
     expect(body.getTerrainHeight(90, 0)).toBe(body.getHeightAtDirection(new Vec3(0, 1, 0)))
+  })
+
+  it('近地体素柱在柱心抬高表面，边界外仍用宏观高度', () => {
+    const body = new CelestialBody({ radius: 8_000, seed: 7 })
+    const dir = new Vec3(0, 1, 0)
+    const macro = body.macroFunction(dir).height
+    const raised = macro + 2_000
+    body.voxelChunks.setColumn(dir, raised)
+    expect(body.getHeightAtDirection(dir)).toBeCloseTo(raised, 4)
+    const away = new Vec3(1, 0, 0)
+    expect(body.getHeightAtDirection(away)).toBeCloseTo(body.macroFunction(away).height, 4)
+    const edge = new Vec3(0.04, 1, 0)
+    const blended = body.getHeightAtDirection(edge)
+    expect(blended).toBeGreaterThan(body.macroFunction(edge).height)
+    expect(blended).toBeLessThan(raised)
   })
 
   it('表征阶段按 20R / 3R / 1.5R 切换', () => {
@@ -101,6 +117,32 @@ describe('quadtree', () => {
     })
     expect(maxLeafDepth(roots)).toBe(0)
     expect(collectLeaves(roots)).toHaveLength(6)
+  })
+
+  it('侧面滞回不会在一帧里把深子树拆平，差一层的邻块不拉裙边', () => {
+    const radius = 1000
+    const roots = createPlanetRoots()
+    const height = () => radius
+    const settings = { kSplit: 4.8, kMerge: 6.6, maxDepth: 6, maxSplitsPerUpdate: 400 }
+    const near = new Vec3(0, 0, radius + 40)
+    for (let step = 0; step < 4; step++) updateQuadtree(roots, near, radius, height, settings)
+    const before = maxLeafDepth(roots)
+    expect(before).toBeGreaterThanOrEqual(3)
+    const side = new Vec3(Math.sin(1.15) * (radius + 40), 0, Math.cos(1.15) * (radius + 40))
+    updateQuadtree(roots, side, radius, height, settings)
+    expect(maxLeafDepth(roots)).toBeGreaterThan(2)
+
+    const root = roots[0]!
+    expect(skirtNeeded(root, roots)).toBe(false)
+    root.children = root.split()
+    const child = root.children[0]!
+    child.children = child.split()
+    const across = child.children[1]!
+    across.children = across.split()
+    const deep = across.children[1]!
+    expect(deep.depth - 1).toBeGreaterThan(1)
+    expect(skirtNeeded(deep, roots)).toBe(true)
+    expect(skirtNeeded(child.children[3]!, roots)).toBe(false)
   })
 })
 

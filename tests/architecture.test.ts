@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { GAME_CONFIG } from '../src/app/GameConfig'
 
 describe('alpha boundary', () => {
-  it('版本是 0.1.0-alpha.4，通道是 alpha', () => {
+  it('版本是 0.1.0-alpha.5，通道是 alpha', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
-    expect(pkg.version).toBe('0.1.0-alpha.4')
-    expect(GAME_CONFIG.version).toBe('0.1.0-alpha.4')
+    expect(pkg.version).toBe('0.1.0-alpha.5')
+    expect(GAME_CONFIG.version).toBe('0.1.0-alpha.5')
     expect(GAME_CONFIG.channel).toBe('alpha')
   })
 
