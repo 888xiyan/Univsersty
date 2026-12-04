@@ -16,7 +16,7 @@
 
 ## 状态
 
-**0.1.0-alpha.5 · `alpha`。** 试验机 Alpha-5：星图可选 Sector，T/M/D 噪声在相邻格子之间渐变。离开太阳系会落到由 `sectorSeed` 决定的调试星上。
+**0.1.0-alpha.5 · `alpha`。** Alpha-1～5 已合入；下一阶段：**Alpha-6** 行星体素迁移、**Alpha-7** 剧情模板占位、**Alpha-8** 试验回归（见 [项目管理 §4.2](docs/项目管理文档.md)）。
 
 ```bash
 pnpm install
