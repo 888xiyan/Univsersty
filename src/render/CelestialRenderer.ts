@@ -155,6 +155,19 @@ export class CelestialRenderer {
     }
   }
 
+  /** 高度函数变了之后丢掉已生成的块，下一帧按新参数重算。 */
+  invalidate(): void {
+    for (const record of this.cache.values()) {
+      this.scene.remove(record.mesh)
+      record.mesh.geometry.dispose()
+    }
+    this.cache.clear()
+    this.keyToRequest.clear()
+    this.inFlight.clear()
+    this.liveKeys.clear()
+    for (const root of this.roots) collapse(root)
+  }
+
   setWireframe(wireframe: boolean): void {
     if (this.wireframe === wireframe) return
     this.wireframe = wireframe
@@ -178,6 +191,7 @@ export class CelestialRenderer {
   private request(node: QuadNode, body: CelestialBody): void {
     const id = this.nextId++
     const key = nodeKey(node)
+    const surface = body.macroParams()
     const request: ChunkBuildRequest = {
       type: 'BUILD_CHUNK',
       id,
@@ -185,11 +199,15 @@ export class CelestialRenderer {
       depth: node.depth,
       ix: node.ix,
       iy: node.iy,
-      radius: body.radius,
-      heightScale: body.heightScale,
-      seed: body.seed,
-      bodyKind: body.bodyKind,
+      radius: surface.radius,
+      heightScale: surface.heightScale,
+      seed: surface.seed,
+      bodyKind: surface.bodyKind,
       gridRes: this.gridRes,
+      surface: surface.surface,
+      continentFrequency: surface.continentFrequency,
+      volcanoFrequency: surface.volcanoFrequency,
+      volcanoMix: surface.volcanoMix,
     }
     this.keyToRequest.set(key, id)
     this.inFlight.set(id, key)
@@ -266,4 +284,10 @@ export class CelestialRenderer {
     }
     for (const child of node.children) this.collectDraw(child, out)
   }
+}
+
+function collapse(node: QuadNode): void {
+  if (!node.children) return
+  for (const child of node.children) collapse(child)
+  node.children = null
 }

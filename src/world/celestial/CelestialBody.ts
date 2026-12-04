@@ -1,7 +1,7 @@
 import { GRAVITY_SPHERICAL } from '../../core/container/GravityModel'
 import { SpaceContainer } from '../../core/container/SpaceContainer'
 import { Vec3 } from '../../core/math64'
-import { latLonToDir, sampleMacro, type MacroParams, type MacroSample } from './MacroSurface'
+import { latLonToDir, sampleMacro, type MacroParams, type MacroSample, type SurfaceProfile } from './MacroSurface'
 import { scaleClassFromRadius, type BodyKind, type ScaleClass } from './ScaleClass'
 import { VoxelChunkStore } from './VoxelChunkStore'
 
@@ -19,11 +19,15 @@ export interface CelestialBodyOptions {
  */
 export class CelestialBody extends SpaceContainer {
   readonly radius: number
-  readonly heightScale: number
-  readonly seed: number
+  heightScale: number
+  seed: number
   readonly bodyKind: BodyKind
   readonly scaleClass: ScaleClass
   readonly voxelChunks = new VoxelChunkStore()
+  surface: SurfaceProfile = 'GENERIC'
+  continentFrequency = 1.4
+  volcanoFrequency = 11
+  volcanoMix = 0.8
 
   constructor(options: CelestialBodyOptions) {
     super(options.name ?? 'celestial')
@@ -43,7 +47,17 @@ export class CelestialBody extends SpaceContainer {
       heightScale: this.heightScale,
       seed: this.seed,
       bodyKind: this.bodyKind,
+      surface: this.surface,
+      continentFrequency: this.continentFrequency,
+      volcanoFrequency: this.volcanoFrequency,
+      volcanoMix: this.volcanoMix,
     }
+  }
+
+  /** 调试面板改高度后，包围球跟着变，避免着陆判定用旧半径。 */
+  setHeightScale(heightScale: number): void {
+    this.heightScale = heightScale
+    this.boundingRadius = this.radius + heightScale
   }
 
   macroFunction(dir: Vec3): MacroSample {

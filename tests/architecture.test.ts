@@ -3,12 +3,12 @@ import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { GAME_CONFIG } from '../src/app/GameConfig'
 
-describe('mvp boundary', () => {
-  it('版本是 0.0.0，通道是 mvp-lab', () => {
+describe('alpha boundary', () => {
+  it('版本是 0.1.0-alpha.1，通道是 alpha', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
-    expect(pkg.version).toBe('0.0.0')
-    expect(GAME_CONFIG.version).toBe('0.0.0')
-    expect(GAME_CONFIG.channel).toBe('mvp-lab')
+    expect(pkg.version).toBe('0.1.0-alpha.1')
+    expect(GAME_CONFIG.version).toBe('0.1.0-alpha.1')
+    expect(GAME_CONFIG.channel).toBe('alpha')
   })
 
   it('core 和 world 不引用 three', () => {

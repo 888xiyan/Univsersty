@@ -1,4 +1,5 @@
 import type { FaceId } from './CubeSphere'
+import type { SurfaceProfile } from './MacroSurface'
 import type { BodyKind } from './ScaleClass'
 
 export interface ChunkBuildRequest {
@@ -13,6 +14,10 @@ export interface ChunkBuildRequest {
   seed: number
   bodyKind: BodyKind
   gridRes: number
+  surface?: SurfaceProfile
+  continentFrequency?: number
+  volcanoFrequency?: number
+  volcanoMix?: number
 }
 
 export interface ChunkBuildResponse {

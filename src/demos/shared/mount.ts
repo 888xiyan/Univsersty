@@ -19,7 +19,10 @@ export function mountDemo(title: string): DemoMount {
   hud.className = 'hud'
   const crosshair = document.createElement('div')
   crosshair.className = 'crosshair'
-  stage.append(canvas, hud, crosshair)
+  const watermark = document.createElement('div')
+  watermark.className = 'watermark'
+  watermark.textContent = GAME_CONFIG.channel === 'alpha' ? `试验机 ${GAME_CONFIG.version}` : GAME_CONFIG.channel
+  stage.append(canvas, hud, crosshair, watermark)
   app.append(stage)
   document.title = `${title} · Univsersty ${GAME_CONFIG.version}`
   return {

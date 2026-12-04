@@ -8,11 +8,18 @@ export interface MacroSample {
   materialId: number
 }
 
+export type SurfaceProfile = 'GENERIC' | 'IO'
+
 export interface MacroParams {
   radius: number
   heightScale: number
   seed: number
   bodyKind: BodyKind
+  /** 缺省 GENERIC，保持试验星的原公式。IO 是木卫一的硫磺平原 + 火山频率。 */
+  surface?: SurfaceProfile
+  continentFrequency?: number
+  volcanoFrequency?: number
+  volcanoMix?: number
 }
 
 /**
@@ -25,6 +32,8 @@ export function sampleMacro(dir: Vec3, params: MacroParams): MacroSample {
   const x = dir.x * inv
   const y = dir.y * inv
   const z = dir.z * inv
+
+  if (params.surface === 'IO') return sampleIo(x, y, z, params)
 
   const continent = fbm3(x * 1.4, y * 1.4, z * 1.4, params.seed, 5)
   const hills = fbm3(x * 7, y * 7, z * 7, params.seed + 17, 3)
@@ -43,6 +52,43 @@ export function sampleMacro(dir: Vec3, params: MacroParams): MacroSample {
       : [0.22 + 0.38 * t, 0.28 + 0.22 * (1 - Math.abs(t - 0.45)), 0.16 + 0.12 * (1 - t)]
 
   return { height, albedo, materialId: params.bodyKind === 'ARTIFICIAL' ? 1 : 0 }
+}
+
+/** 木卫一白膜：低频平原上叠一层可调频率的火山起伏，热区偏橙，冷区偏黄。 */
+function sampleIo(x: number, y: number, z: number, params: MacroParams): MacroSample {
+  const continentFrequency = params.continentFrequency ?? 1.65
+  const volcanoFrequency = params.volcanoFrequency ?? 14
+  const volcanoMix = params.volcanoMix ?? 1
+  const continent = fbm3(x * continentFrequency, y * continentFrequency, z * continentFrequency, params.seed, 5)
+  const hills = fbm3(
+    x * continentFrequency * 4.2,
+    y * continentFrequency * 4.2,
+    z * continentFrequency * 4.2,
+    params.seed + 17,
+    3,
+  )
+  const mask = fbm3(x * 0.8, y * 0.8, z * 0.8, params.seed + 19, 4)
+  const hot = smoothstep(0.42, 0.78, mask * 0.5 + 0.5)
+  const volcano = fbm3(x * volcanoFrequency, y * volcanoFrequency, z * volcanoFrequency, params.seed + 101, 3)
+  const shaped = clamp(continent * 0.62 + hills * 0.2 + volcano * hot * volcanoMix, -1, 1)
+  const height = params.radius + shaped * params.heightScale
+  const plain: [number, number, number] = [0.78, 0.58, 0.18]
+  const lava: [number, number, number] = [0.95, 0.3, 0.06]
+  const albedo = lerp3(plain, lava, hot)
+  return { height, albedo, materialId: hot > 0.65 ? 2 : 0 }
+}
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = clamp((value - edge0) / (edge1 - edge0), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function lerp3(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
 export function latLonToDir(latDeg: number, lonDeg: number, out = new Vec3()): Vec3 {

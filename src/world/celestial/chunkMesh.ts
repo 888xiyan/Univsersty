@@ -41,6 +41,10 @@ export function buildChunkMesh(req: ChunkBuildRequest): ChunkMeshData {
     heightScale: req.heightScale,
     seed: req.seed,
     bodyKind: req.bodyKind,
+    surface: req.surface ?? 'GENERIC',
+    continentFrequency: req.continentFrequency,
+    volcanoFrequency: req.volcanoFrequency,
+    volcanoMix: req.volcanoMix,
   }
 
   faceDirection(req.face, uMin + size * 0.5, vMin + size * 0.5, dir)
