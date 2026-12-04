@@ -1,0 +1,77 @@
+{
+  "speaker": "Nova",
+  "lines": [
+    {
+      "id": "wake",
+      "trigger": "scene_start",
+      "speaker": "Nova",
+      "text": "信号回来了。我是 Nova，母舰还剩一截算力，够把你送到硫磺地上。"
+    },
+    {
+      "id": "land",
+      "trigger": "landed",
+      "speaker": "Nova",
+      "text": "脚落地了。壳很干，先站稳，舱壁现在还是空的。"
+    },
+    {
+      "id": "wreck",
+      "trigger": "near_wreck",
+      "speaker": "Nova",
+      "text": "母舰就在旁边。外壳还在，里面的灯我暂时点不亮。"
+    },
+    {
+      "id": "ore",
+      "trigger": "near_ore",
+      "speaker": "Nova",
+      "text": "旁边那块颜色不是普通石头。走过去按 E，我把它记进修复账。"
+    },
+    {
+      "id": "mined",
+      "trigger": "mined",
+      "speaker": "Nova",
+      "text": "收到。修复进度往上走了一截，母舰听得见。"
+    },
+    {
+      "id": "build",
+      "trigger": "build_on",
+      "speaker": "Nova",
+      "text": "建造打开了。准星贴着表面，左键往外长一块，右键收回。"
+    },
+    {
+      "id": "placed",
+      "trigger": "placed",
+      "speaker": "Nova",
+      "text": "这块站住了。它跟着地面的法线，不会被球面掰弯。"
+    },
+    {
+      "id": "five",
+      "trigger": "placed_5",
+      "speaker": "Nova",
+      "text": "五块了。还不是家，但这小片已经能挡风。"
+    },
+    {
+      "id": "repair",
+      "trigger": "repair_10",
+      "speaker": "Nova",
+      "text": "修复过了百分之十。还远，不过母舰不再只是一块安静的壳。"
+    },
+    {
+      "id": "third",
+      "trigger": "third_person",
+      "speaker": "Nova",
+      "text": "镜头拉到你身后了。钻进舱里的时候，我会把视角收回眼睛。"
+    },
+    {
+      "id": "inside",
+      "trigger": "inside_ship",
+      "speaker": "Nova",
+      "text": "你在舱里。这里只留第一人称，墙还是方块，别靠太死。"
+    },
+    {
+      "id": "flight",
+      "trigger": "flight",
+      "speaker": "Nova",
+      "text": "离开地面了。近地再按 V，我会把你放回壳上。"
+    }
+  ]
+}

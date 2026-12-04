@@ -175,3 +175,54 @@ a { color: #8ecbff; }
 }
 
 .scan .active { color: #f4e2a8; }
+
+.nova {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  max-width: min(640px, calc(100% - 360px));
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(8, 12, 18, 0.82);
+  border: 1px solid rgba(232, 196, 122, 0.45);
+  color: #f4e7c4;
+  pointer-events: none;
+}
+
+.feedback {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 32px));
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(8, 12, 18, 0.94);
+  border: 1px solid rgba(140, 170, 210, 0.4);
+  z-index: 3;
+}
+
+.feedback h2 { margin: 0 0 10px; font-size: 16px; }
+.feedback label { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; }
+.feedback textarea, .feedback select {
+  width: 100%;
+  background: #121924;
+  color: #e7eef8;
+  border: 1px solid #3d516c;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.boot h2 { margin: 18px 0 8px; font-size: 16px; }
+.boot .summary { margin: 0; color: #f4e7c4; }
+.boot .loadout { display: grid; gap: 8px; }
+.boot .loadout label { display: flex; gap: 8px; align-items: center; }
+.boot-actions { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+.boot-actions button, .feedback button {
+  background: #243044;
+  color: #e7eef8;
+  border: 1px solid #3d516c;
+  border-radius: 8px;
+  padding: 8px 12px;
+}

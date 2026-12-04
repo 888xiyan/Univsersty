@@ -11,6 +11,8 @@ import {
   type KeyValueStore,
 } from '../../voxel/BuildPlot'
 import { BUILD_PALETTE, buildBlock, paletteRecord } from '../../voxel/blockPalette'
+import type { BlockVolume } from '../../world/entity/Walker'
+import { plotVolume } from './volumes'
 
 const PALETTE = paletteRecord()
 
@@ -137,6 +139,14 @@ export class IoBuilding {
     }
     this.renderer.root.visible = true
     floating.sync(this.renderer.root, shown.position, shown.rotation)
+  }
+
+  blockCount(): number {
+    return this.plot?.grid.size ?? 0
+  }
+
+  volume(): BlockVolume | null {
+    return plotVolume(this.plot)
   }
 
   hud(): string {

@@ -86,6 +86,8 @@ const HANDLED = new Set([
   'Digit1',
   'Digit2',
   'Digit3',
+  'KeyV',
+  'Escape',
   'KeyF',
   'KeyG',
   'KeyN',
