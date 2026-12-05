@@ -7,5 +7,6 @@ export function startStage3(): () => void {
     wireframe: true,
     atmosphere: false,
     clampToGround: false,
+    shell: 'quadtree',
   })
 }

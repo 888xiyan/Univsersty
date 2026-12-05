@@ -26,6 +26,8 @@ import {
 } from '../world/celestial/QuadtreeLOD'
 import type { FaceId } from '../world/celestial/CubeSphere'
 import TerrainWorker from '../world/celestial/workers/terrain.worker.ts?worker'
+import { buildVoxelShell, voxelShellKey, type VoxelShellPart } from '../world/celestial/VoxelShell'
+import type { VoxelLodStage } from '../world/celestial/VoxelLod'
 import type { FloatingOrigin } from './FloatingOrigin'
 
 const LOD_COLORS = [0x3d7ea6, 0x2a9d8f, 0x8ab832, 0xe9c46a, 0xf4a261, 0xe76f51, 0xd4a5ff, 0xf4f7fb]
@@ -36,11 +38,15 @@ interface ChunkRecord {
   skirt: boolean
 }
 
+export type PlanetShell = 'voxel' | 'quadtree'
+
 export interface CelestialRendererOptions {
   wireframe?: boolean
   gridRes?: number
   maxDepth?: number
   workerCount?: number
+  /** 主路径是体素壳。四叉树只留给线框演示。 */
+  shell?: PlanetShell
 }
 
 export interface CelestialFrameStats {
@@ -48,15 +54,19 @@ export interface CelestialFrameStats {
   pending: number
   maxDepth: number
   cached: number
+  shell: PlanetShell
+  voxelStage: VoxelLodStage | null
+  blockSize: number
 }
 
 /**
- * 行星级 S2 连续壳：四叉树在主线程分裂，顶点在 Worker 里生成后零拷贝交回。
- * 父块网格会留到子块齐套，避免俯冲时露出空洞。
+ * 行星壳。默认按 L0–L3 体素块生成；`shell: 'quadtree'` 才走旧的连续四叉树。
+ * 四叉树的父块网格会留到子块齐套，避免俯冲时露出空洞。
  */
 export class CelestialRenderer {
   readonly roots = createPlanetRoots()
   wireframe: boolean
+  shell: PlanetShell
   gridRes: number
   private readonly scene: Scene
   private readonly settings: LodSettings
@@ -70,6 +80,11 @@ export class CelestialRenderer {
   private readonly shaded: MeshStandardMaterial
   private readonly wireMaterials: MeshBasicMaterial[] = []
   private nextId = 1
+  private voxelKey = ''
+  private voxelStage: VoxelLodStage | null = null
+  private voxelBlock = 0
+  private readonly voxelMeshes: Mesh[] = []
+  private readonly voxelMaterials: MeshStandardMaterial[] = []
   private readonly worldCenter = new Vec3()
   private readonly rotated = new Vec3()
   private readonly cameraLocal = new Vec3()
@@ -78,6 +93,7 @@ export class CelestialRenderer {
   constructor(scene: Scene, options: CelestialRendererOptions = {}) {
     this.scene = scene
     this.wireframe = options.wireframe ?? false
+    this.shell = options.shell ?? 'voxel'
     this.gridRes = options.gridRes ?? 8
     this.settings = {
       ...DEFAULT_LOD,
@@ -112,8 +128,11 @@ export class CelestialRenderer {
 
     if (body.scaleClass !== 'PLANETARY') {
       for (const record of this.cache.values()) record.mesh.visible = false
-      return { leaves: 0, pending: this.keyToRequest.size, maxDepth: 0, cached: this.cache.size }
+      for (const mesh of this.voxelMeshes) mesh.visible = false
+      return { leaves: 0, pending: this.keyToRequest.size, maxDepth: 0, cached: this.cache.size, shell: this.shell, voxelStage: null, blockSize: 0 }
     }
+
+    if (this.shell === 'voxel') return this.updateVoxel(body, floating)
 
     updateQuadtree(this.roots, this.cameraLocal, body.radius, (dir) => body.getHeightAtDirection(dir), this.settings)
 
@@ -172,6 +191,9 @@ export class CelestialRenderer {
       pending: this.keyToRequest.size,
       maxDepth: maxLeafDepth(this.roots),
       cached: this.cache.size,
+      shell: 'quadtree',
+      voxelStage: null,
+      blockSize: 0,
     }
   }
 
@@ -188,6 +210,13 @@ export class CelestialRenderer {
     this.holdParent.clear()
     this.liveKeys.clear()
     for (const root of this.roots) collapse(root)
+    this.clearVoxel()
+  }
+
+  setShell(shell: PlanetShell): void {
+    if (this.shell === shell) return
+    this.shell = shell
+    this.invalidate()
   }
 
   setWireframe(wireframe: boolean): void {
@@ -197,6 +226,7 @@ export class CelestialRenderer {
       const depth = Number(key.split(':')[1] ?? 0)
       record.mesh.material = this.materialFor(depth)
     }
+    for (const mesh of this.voxelMeshes) mesh.material = this.voxelMaterial(Number(mesh.userData.layer ?? 0))
   }
 
   dispose(): void {
@@ -208,6 +238,92 @@ export class CelestialRenderer {
     this.cache.clear()
     this.shaded.dispose()
     for (const material of this.wireMaterials) material.dispose()
+    for (const material of this.voxelMaterials) material.dispose()
+    this.clearVoxel()
+  }
+
+  private updateVoxel(body: CelestialBody, floating: FloatingOrigin): CelestialFrameStats {
+    const signature = [
+      body.name,
+      body.seed,
+      body.radius,
+      body.heightScale,
+      body.surface,
+      body.bodyKind,
+      body.continentFrequency,
+      body.volcanoFrequency,
+      body.volcanoMix,
+      body.voxelChunks.size,
+    ].join(':')
+    const key = voxelShellKey(body.radius, signature, this.cameraLocal)
+    if (key !== this.voxelKey) {
+      const shell = buildVoxelShell({
+        radius: body.radius,
+        cameraLocal: this.cameraLocal,
+        sample: (dir) => body.surfaceSample(dir),
+      })
+      this.clearVoxel()
+      for (const part of shell.parts) this.addVoxelPart(part)
+      this.voxelKey = key
+      this.voxelStage = shell.stage
+      this.voxelBlock = shell.blockSize
+    }
+    for (const mesh of this.voxelMeshes) {
+      mesh.visible = true
+      floating.sync(mesh, body.worldPos, body.worldRot)
+    }
+    const ready = this.voxelMeshes.length > 0
+    return {
+      leaves: ready ? 6 : 0,
+      pending: 0,
+      maxDepth: this.voxelStage === 'L3_SURFACE' ? 3 : this.voxelStage === 'L2_STREAM' ? 2 : this.voxelStage === 'L1_COARSE' ? 1 : 0,
+      cached: this.voxelMeshes.length,
+      shell: 'voxel',
+      voxelStage: this.voxelStage,
+      blockSize: this.voxelBlock,
+    }
+  }
+
+  private addVoxelPart(part: VoxelShellPart): void {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new BufferAttribute(part.positions, 3))
+    geometry.setAttribute('normal', new BufferAttribute(part.normals, 3))
+    geometry.setAttribute('color', new BufferAttribute(part.colors, 3))
+    geometry.setIndex(new BufferAttribute(part.indices, 1))
+    geometry.computeBoundingSphere()
+    const mesh = new Mesh(geometry, this.voxelMaterial(part.layer))
+    mesh.frustumCulled = false
+    mesh.userData.kind = 'terrain'
+    mesh.userData.layer = part.layer
+    this.scene.add(mesh)
+    this.voxelMeshes.push(mesh)
+  }
+
+  private voxelMaterial(layer: number): Material {
+    if (this.wireframe) return this.materialFor(layer)
+    let material = this.voxelMaterials[layer]
+    if (!material) {
+      material = new MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.92,
+        metalness: 0.04,
+        side: DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1 - layer,
+        polygonOffsetUnits: -2 - layer,
+      })
+      this.voxelMaterials[layer] = material
+    }
+    return material
+  }
+
+  private clearVoxel(): void {
+    for (const mesh of this.voxelMeshes) {
+      this.scene.remove(mesh)
+      mesh.geometry.dispose()
+    }
+    this.voxelMeshes.length = 0
+    this.voxelKey = ''
   }
 
   private request(node: QuadNode, body: CelestialBody, skirt: boolean): void {

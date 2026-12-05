@@ -11,6 +11,7 @@ import {
   updateQuadtree,
 } from '../src/world/celestial/QuadtreeLOD'
 import { representationStage } from '../src/world/celestial/RepresentationLOD'
+import { l3BlockSize, outerVoxelRadius, voxelLodStage } from '../src/world/celestial/VoxelLod'
 import { scaleClassFromRadius } from '../src/world/celestial/ScaleClass'
 
 describe('CelestialBody', () => {
@@ -29,8 +30,14 @@ describe('CelestialBody', () => {
     const body = new CelestialBody({ radius: 8_000, heightScale: 400, seed: 42, bodyKind: 'NATURAL' })
     const dir = new Vec3(0.2, 0.5, 0.8).normalize()
     const sample = body.macroFunction(dir)
-    expect(body.getHeightAtDirection(dir)).toBe(sample.height)
-    expect(body.getHeightAtDirection(dir)).toBe(sample.height)
+    const block = l3BlockSize(body.radius)
+    const outer = outerVoxelRadius(sample.height, block)
+    expect(body.getHeightAtDirection(dir)).toBe(outer)
+    expect(body.getHeightAtDirection(dir)).toBe(body.surfaceSample(dir).height)
+    expect(outer).toBeGreaterThanOrEqual(sample.height - 1e-6)
+    expect(outer - sample.height).toBeLessThanOrEqual(block + 1e-6)
+    expect(body.fillRule(dir, sample.height)).toBe(true)
+    expect(body.fillRule(dir, sample.height + block)).toBe(false)
     expect(sample.height).toBeGreaterThan(body.radius - body.heightScale - 1)
     expect(sample.height).toBeLessThan(body.radius + body.heightScale + 1)
 
@@ -47,7 +54,8 @@ describe('CelestialBody', () => {
     body.voxelChunks.setColumn(dir, raised)
     expect(body.getHeightAtDirection(dir)).toBeCloseTo(raised, 4)
     const away = new Vec3(1, 0, 0)
-    expect(body.getHeightAtDirection(away)).toBeCloseTo(body.macroFunction(away).height, 4)
+    const awayMacro = body.macroFunction(away).height
+    expect(body.getHeightAtDirection(away)).toBeCloseTo(outerVoxelRadius(awayMacro, l3BlockSize(body.radius)), 4)
     const edge = new Vec3(0.04, 1, 0)
     const blended = body.getHeightAtDirection(edge)
     expect(blended).toBeGreaterThan(body.macroFunction(edge).height)
@@ -61,6 +69,10 @@ describe('CelestialBody', () => {
     expect(representationStage(3 * radius, radius)).toBe('S3_MORPH')
     expect(representationStage(1.5 * radius, radius)).toBe('S4_VOXEL')
     expect(representationStage(100, radius)).toBe('S4_VOXEL')
+    expect(voxelLodStage(20 * radius + 1, radius)).toBe('L0_DEEP')
+    expect(voxelLodStage(20 * radius, radius)).toBe('L1_COARSE')
+    expect(voxelLodStage(3 * radius, radius)).toBe('L2_STREAM')
+    expect(voxelLodStage(1.5 * radius, radius)).toBe('L3_SURFACE')
   })
 })
 

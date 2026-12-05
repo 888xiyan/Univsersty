@@ -3,6 +3,7 @@ import { SpaceContainer } from '../../core/container/SpaceContainer'
 import { Vec3 } from '../../core/math64'
 import { latLonToDir, sampleMacro, type MacroParams, type MacroSample, type SurfaceProfile } from './MacroSurface'
 import { scaleClassFromRadius, type BodyKind, type ScaleClass } from './ScaleClass'
+import { l3BlockSize, outerVoxelRadius } from './VoxelLod'
 import { VoxelChunkStore } from './VoxelChunkStore'
 
 export interface CelestialBodyOptions {
@@ -14,8 +15,8 @@ export interface CelestialBodyOptions {
 }
 
 /**
- * 自然行星和行星级巨构的唯一类型。REGULAR 不走四叉树；
- * 最小 MVP 的演示星球都是 PLANETARY，并且只画 S2 连续壳。
+ * 自然行星和行星级巨构的唯一类型。REGULAR 不走球面分块；
+ * PLANETARY 的主路径是 L0–L3 体素壳，高度按最外实心块量化。
  */
 export class CelestialBody extends SpaceContainer {
   readonly radius: number
@@ -65,14 +66,27 @@ export class CelestialBody extends SpaceContainer {
   }
 
   /**
-   * 碰撞与外壳顶点的径向高度。没有近地体素柱时就是宏观噪声。
-   * 柱心用柱高，边界带里和宏观高度混合。
+   * 径向是否落在宏观壳里面。渲染用量化后的块顶，不用这条连续边界。
    */
+  fillRule(dir: Vec3, radius: number): boolean {
+    return radius <= this.macroFunction(dir).height
+  }
+
+  /**
+   * 碰撞和 L3 顶面的径向高度。没有体素柱时，取包住宏观表面的那一块的外表面。
+   * 柱心用柱高，边界带里和宏观高度混合，不再量化。
+   */
+  surfaceSample(dir: Vec3): { height: number; albedo: [number, number, number] } {
+    const macro = this.macroFunction(dir)
+    const column = this.voxelChunks.sample(dir)
+    if (column) {
+      return { height: macro.height + (column.height - macro.height) * column.weight, albedo: macro.albedo }
+    }
+    return { height: outerVoxelRadius(macro.height, l3BlockSize(this.radius)), albedo: macro.albedo }
+  }
+
   getHeightAtDirection(dir: Vec3): number {
-    const macro = this.macroFunction(dir).height
-    const voxel = this.voxelChunks.sample(dir)
-    if (!voxel) return macro
-    return macro + (voxel.height - macro) * voxel.weight
+    return this.surfaceSample(dir).height
   }
 
   getTerrainHeight(latDeg: number, lonDeg: number): number {

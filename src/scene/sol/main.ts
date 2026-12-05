@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial, SphereGeometry } from 'three'
+import { BoxGeometry, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three'
 import { commitWorldPose, desiredParent, reparent } from '../../core/container/Reparenting'
 import { SpaceContainer } from '../../core/container/SpaceContainer'
 import { updateTransforms } from '../../core/container/TransformTree'
@@ -23,6 +23,7 @@ import { radialUp, yawToward } from '../../world/entity/Walker'
 import type { CelestialBody } from '../../world/celestial/CelestialBody'
 import { createSolSystem, parentChain, placeOrbits, type SolBody, type SolSystem } from '../../world/solarsystem/SolSystem'
 import { sectorIndex } from '../../world/universe/SectorGrid'
+import { buildVoxelShell } from '../../world/celestial/VoxelShell'
 
 const SHIP_HALF = new Vec3(1.5, 0.8, 3)
 const PROBES = boxProbes(SHIP_HALF)
@@ -55,10 +56,7 @@ export function startSolScene(): () => void {
   const impostors = new Map<string, Mesh>()
   const resident = new Map<string, boolean>()
   for (const entry of system.bodies) {
-    const mesh = new Mesh(
-      new SphereGeometry(entry.body.radius, 20, 14),
-      new MeshBasicMaterial({ color: entry.color }),
-    )
+    const mesh = coarseShell(entry.body)
     mesh.frustumCulled = false
     view.scene.add(mesh)
     impostors.set(entry.id, mesh)
@@ -238,7 +236,7 @@ export function startSolScene(): () => void {
           : `探测车 · W/S 行驶 · A/D 转向 · G 回船 · C 人称 · H 水平仪${showHorizon ? '开' : '关'}`,
         here === null ? '深空' : `海拔 ${fmt(here, 1)} m · ${grounded ? '贴地' : '飞行'} · ${planet?.name ?? ''}`,
         `速度 ${fmt(ship.worldVel.length(), 1)} m/s · 护盾 ${shield.toFixed(0)} · T ${time.toFixed(0)} s · ${timeScale}×`,
-        `焦点 ${focus.body.name} · 叶子 ${stats.leaves} · 在场 ${loaded.join('、')}`,
+        `焦点 ${focus.body.name} · ${stats.voxelStage ?? '四叉树'} · 叶子 ${stats.leaves} · 在场 ${loaded.join('、')}`,
         `船位 ${fmtVec(ship.worldPos, 1)}`,
         log || '机库是母舰旁边的线框盒子，飞进去会改挂到机库',
       ].join('\n'),
@@ -345,6 +343,36 @@ function shellCell(x: number, y: number, z: number): boolean {
   const face = x === -8 || x === 7 || y === -4 || y === 3 || z === -12 || z === 11
   const door = x === -8 && z >= -3 && z <= 3 && y >= -1 && y <= 2
   return face && !door
+}
+
+function coarseShell(body: CelestialBody): Mesh {
+  const shell = buildVoxelShell({
+    radius: body.radius,
+    cameraLocal: new Vec3(0, 0, body.radius * 40),
+    sample: (dir) => body.surfaceSample(dir),
+  })
+  const positions: number[] = []
+  const normals: number[] = []
+  const colors: number[] = []
+  const indices: number[] = []
+  for (const part of shell.parts) {
+    const base = positions.length / 3
+    for (const value of part.positions) positions.push(value)
+    for (const value of part.normals) normals.push(value)
+    for (const value of part.colors) colors.push(value)
+    for (const index of part.indices) indices.push(index + base)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3))
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
+  geometry.setIndex(new BufferAttribute(new Uint32Array(indices), 1))
+  const mesh = new Mesh(
+    geometry,
+    new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: DoubleSide }),
+  )
+  mesh.frustumCulled = false
+  return mesh
 }
 
 function disposeMesh(mesh: Mesh): void {

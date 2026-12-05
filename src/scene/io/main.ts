@@ -5,7 +5,6 @@ import { Quat, Vec3 } from '../../core/math64'
 import { CelestialRenderer } from '../../render/CelestialRenderer'
 import { createWhiteboxMesh } from '../../render/WhiteboxMesh'
 import { CelestialBody } from '../../world/celestial/CelestialBody'
-import { representationStage } from '../../world/celestial/RepresentationLOD'
 import { IO_DEFAULTS, createIoBody } from '../../world/io/createIo'
 import { generateOre, type OreDeposit } from '../../world/io/ores'
 import { outlineBlocks, outlineBounds, parseBlueprint, type Blueprint } from '../../voxel/Blueprint'
@@ -349,7 +348,6 @@ export function startIoScene(): () => void {
     const finalDir = finalOffset.scale(1 / finalDistance)
     const finalHeight = body.getHeightAtDirection(finalDir)
     const finalAltitude = finalDistance - finalHeight
-    const stage = representationStage(finalDistance, body.radius)
     const near = ores[nearest]
     mount.setHud(
       [
@@ -361,7 +359,7 @@ export function startIoScene(): () => void {
           : '飞行 · G 俯冲着陆后步行 · WASD · V 近地步行 · R 高空 · Esc 反馈',
         `母舰修复 ${progress.repair}%`,
         building.hud(),
-        `阶段函数 ${stage}（仍只画 S2 连续壳）`,
+        `体素 ${stats.voxelStage ?? '—'} · 水平块 ${fmt(stats.blockSize, 0)} m`,
         `海拔 ${fmt(finalAltitude, 1)} m · 高度函数 ${fmt(finalHeight, 1)} m · ioSeed ${body.seed}`,
         `叶子 ${stats.leaves} · 待生成 ${stats.pending} · 最深 ${stats.maxDepth}`,
         `相机全局 ${fmtVec(cameraPos, 1)}`,

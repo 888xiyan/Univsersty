@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { Vec3 } from '../src/core/math64'
 import { hash32, mulberry32 } from '../src/core/hash/mulberry32'
 import { buildChunkMesh } from '../src/world/celestial/chunkMesh'
+import { directionOnSphere } from '../src/world/celestial/CubeSphere'
+import { shellGrid } from '../src/world/celestial/VoxelLod'
+import { buildVoxelShell, type VoxelShellMesh } from '../src/world/celestial/VoxelShell'
 import { scaleClassFromRadius } from '../src/world/celestial/ScaleClass'
 import { IO_DEFAULTS, createIoBody } from '../src/world/io/createIo'
 import { ORE_CATALOG, generateOre } from '../src/world/io/ores'
@@ -29,36 +32,27 @@ describe('木卫一种子', () => {
     expect(delta).toBeGreaterThan(1)
   })
 
-  it('外壳顶点使用和 getHeightAtDirection 相同的木卫一高度', () => {
+  it('体素壳顶面使用和 getHeightAtDirection 相同的木卫一高度', () => {
     const body = createIoBody()
-    const params = body.macroParams()
-    const mesh = buildChunkMesh({
-      type: 'BUILD_CHUNK',
-      id: 1,
-      face: 4,
-      depth: 1,
-      ix: 1,
-      iy: 1,
-      radius: params.radius,
-      heightScale: params.heightScale,
-      seed: params.seed,
-      bodyKind: params.bodyKind,
-      gridRes: 3,
-      surface: params.surface,
-      continentFrequency: params.continentFrequency,
-      volcanoFrequency: params.volcanoFrequency,
-      volcanoMix: params.volcanoMix,
+    const grid = shellGrid(body.radius)
+    const i = Math.floor(grid.l3 / 2)
+    const j = Math.floor(grid.l3 / 2)
+    const dir = directionOnSphere(4, -1 + ((i + 0.5) / grid.l3) * 2, -1 + ((j + 0.5) / grid.l3) * 2)
+    const shell = buildVoxelShell({
+      radius: body.radius,
+      cameraLocal: dir.scale(body.radius + 80),
+      sample: (sampleDir) => body.surfaceSample(sampleDir),
     })
-    const gridCount = 4 * 4
-    for (let i = 0; i < gridCount; i++) {
-      const x = mesh.positions[i * 3]! + mesh.center[0]
-      const y = mesh.positions[i * 3 + 1]! + mesh.center[1]
-      const z = mesh.positions[i * 3 + 2]! + mesh.center[2]
-      const len = Math.hypot(x, y, z)
-      const height = body.getHeightAtDirection(new Vec3(x / len, y / len, z / len))
-      // 顶点相对块中心写成 Float32，再投回方向后允许厘米级偏差。
-      expect(Math.abs(len - height)).toBeLessThan(0.02)
-    }
+    expect(shell.stage).toBe('L3_SURFACE')
+    const height = body.getHeightAtDirection(dir)
+    expect(rayHitsShell(shell, dir, height)).toBe(true)
+    const far = buildVoxelShell({
+      radius: body.radius,
+      cameraLocal: dir.scale(body.radius * 8),
+      sample: (dir) => body.surfaceSample(dir),
+    })
+    expect(far.stage).toBe('L1_COARSE')
+    expect(far.blockSize).toBeGreaterThan(shell.blockSize * 4)
   })
 })
 
@@ -109,3 +103,53 @@ describe('白膜蓝图', () => {
     expect(() => parseBlueprint({ ...SCOUT_BLUEPRINT, scaleClass: 'HUGE' })).toThrow(/scaleClass/)
   })
 })
+
+function rayHitsShell(shell: VoxelShellMesh, dir: Vec3, height: number): boolean {
+  const aim = dir.normalize()
+  for (const part of shell.parts) {
+    const index = part.indices
+    const position = part.positions
+    for (let t = 0; t < index.length; t += 3) {
+      const a = vertex(position, index[t]!)
+      const b = vertex(position, index[t + 1]!)
+      const c = vertex(position, index[t + 2]!)
+      if (Math.abs(len3(a) - height) > 0.08) continue
+      if (Math.abs(len3(b) - height) > 0.08) continue
+      if (Math.abs(len3(c) - height) > 0.08) continue
+      if (rayHits(aim, a, b, c)) return true
+    }
+  }
+  return false
+}
+
+function vertex(position: Float32Array, index: number): [number, number, number] {
+  return [position[index * 3]!, position[index * 3 + 1]!, position[index * 3 + 2]!]
+}
+
+function len3(point: [number, number, number]): number {
+  return Math.hypot(point[0], point[1], point[2])
+}
+
+function rayHits(dir: Vec3, a: [number, number, number], b: [number, number, number], c: [number, number, number]): boolean {
+  const e1: [number, number, number] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+  const e2: [number, number, number] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+  const p = cross(dir, e2)
+  const det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2]
+  if (Math.abs(det) < 1e-8) return false
+  const inv = 1 / det
+  const s: [number, number, number] = [-a[0], -a[1], -a[2]]
+  const u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) * inv
+  if (u < -1e-4 || u > 1 + 1e-4) return false
+  const q = cross(s, e1)
+  const v = (dir.x * q[0] + dir.y * q[1] + dir.z * q[2]) * inv
+  if (v < -1e-4 || u + v > 1 + 1e-4) return false
+  const t = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) * inv
+  return t > 0
+}
+
+function cross(a: Vec3 | [number, number, number], b: [number, number, number]): [number, number, number] {
+  const ax = Array.isArray(a) ? a[0] : a.x
+  const ay = Array.isArray(a) ? a[1] : a.y
+  const az = Array.isArray(a) ? a[2] : a.z
+  return [ay * b[2] - az * b[1], az * b[0] - ax * b[2], ax * b[1] - ay * b[0]]
+}

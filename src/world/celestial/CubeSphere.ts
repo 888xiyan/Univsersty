@@ -31,3 +31,43 @@ export function faceDirection(face: FaceId, u: number, v: number, out = new Vec3
   const len = cubeScratch.length()
   return out.copy(cubeScratch).scaleMut(len === 0 ? 0 : 1 / len)
 }
+
+/** u、v 可以越出 [-1, 1]，先投回立方体表面再归一化，用来跨过立方体面的接缝。 */
+export function directionOnSphere(face: FaceId, u: number, v: number, out = new Vec3()): Vec3 {
+  cubePosition(face, u, v, out)
+  const dominant = Math.max(Math.abs(out.x), Math.abs(out.y), Math.abs(out.z))
+  if (dominant > 1) out.scaleMut(1 / dominant)
+  const len = out.length()
+  if (len === 0) return out.set(0, 0, 1)
+  return out.scaleMut(1 / len)
+}
+
+/** 球面方向落在哪一面，以及该面上的 u、v。 */
+export function faceOfDirection(dir: Vec3): { face: FaceId; u: number; v: number } {
+  const ax = Math.abs(dir.x)
+  const ay = Math.abs(dir.y)
+  const az = Math.abs(dir.z)
+  let face: FaceId
+  if (ax >= ay && ax >= az) face = dir.x >= 0 ? 0 : 1
+  else if (ay >= ax && ay >= az) face = dir.y >= 0 ? 2 : 3
+  else face = dir.z >= 0 ? 4 : 5
+  const dominant = face === 0 ? dir.x : face === 1 ? -dir.x : face === 2 ? dir.y : face === 3 ? -dir.y : face === 4 ? dir.z : -dir.z
+  const inv = dominant === 0 ? 0 : 1 / dominant
+  const x = dir.x * inv
+  const y = dir.y * inv
+  const z = dir.z * inv
+  switch (face) {
+    case 0:
+      return { face, u: -z, v: y }
+    case 1:
+      return { face, u: z, v: y }
+    case 2:
+      return { face, u: x, v: -z }
+    case 3:
+      return { face, u: x, v: z }
+    case 4:
+      return { face, u: x, v: y }
+    default:
+      return { face, u: -x, v: y }
+  }
+}

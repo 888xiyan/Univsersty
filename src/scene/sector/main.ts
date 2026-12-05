@@ -127,7 +127,7 @@ export function startSectorScene(): () => void {
         `Sector (${picked.sx}, ${picked.sy}, ${picked.sz}) · ${spec.name}`,
         `sectorSeed ${spec.sectorSeed.toString(16).padStart(8, '0')} · 半径 ${fmt(spec.radius, 0)} m`,
         `T ${field.t.toFixed(3)} · M ${field.m.toFixed(3)} · D ${field.d.toFixed(3)}`,
-        `海拔 ${fmt(altitude, 1)} m · ${grounded ? '贴地' : '飞行'} · 护盾 ${shield.toFixed(0)}`,
+        `海拔 ${fmt(altitude, 1)} m · ${grounded ? '贴地' : '飞行'} · 护盾 ${shield.toFixed(0)} · ${stats.voxelStage ?? '体素'}`,
         `W/S 推力 · A/D 偏航 · Q/E 俯仰 · H 水平仪${showHorizon ? '开' : '关'} · 松手后会落回地表`,
         `叶子 ${stats.leaves}`,
         log || '这颗星由星区种子决定，再来一次还是同一颗',

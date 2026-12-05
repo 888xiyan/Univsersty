@@ -40,8 +40,8 @@ function renderLauncher(): void {
     <main class="launcher">
       <section class="panel">
         <h1>Univsersty</h1>
-        <p class="tag">${GAME_CONFIG.version} · ${GAME_CONFIG.channel} · 试验机 Alpha-5</p>
-        <p>星图上能选 Sector、看温度金属和星云的连续颜色，再跳到一颗调试星降落。太阳系和木卫一建造还在。</p>
+        <p class="tag">${GAME_CONFIG.version} · ${GAME_CONFIG.channel} · 试验机 Alpha-6</p>
+        <p>木卫一、太阳系和调试星的地表是体素块。近处块更小，远处是粗块。星图和步行建造还在。</p>
         <ol>
           <li><a href="/scene/starmap">星图 · 噪声场</a><br />选三个 Sector，看 T/M/D。离开太阳系会落到一颗由种子决定的白膜星。</li>
           <li><a href="/boot">Boot · 离线进入</a><br />新游戏或继续，勾选母舰和侦查艇，再进入木卫一。</li>

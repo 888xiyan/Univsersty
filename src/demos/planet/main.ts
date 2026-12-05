@@ -17,6 +17,7 @@ export interface PlanetDemoOptions {
   wireframe: boolean
   atmosphere: boolean
   clampToGround: boolean
+  shell?: 'voxel' | 'quadtree'
 }
 
 const PLANET_OFFSET = new Vec3(1e8, 0, 0)
@@ -39,6 +40,7 @@ export function startPlanetDemo(options: PlanetDemoOptions): () => void {
     wireframe: options.wireframe,
     gridRes: 8,
     maxDepth: 8,
+    shell: options.shell ?? 'voxel',
   })
   const shellRadius = body.radius + body.heightScale * 1.35
   const shell = options.atmosphere ? createAtmosphereShell(shellRadius) : null
@@ -142,7 +144,9 @@ export function startPlanetDemo(options: PlanetDemoOptions): () => void {
         `天体 ${body.name} · ${body.bodyKind} · ${body.scaleClass} · 半径 ${fmt(body.radius, 0)} m`,
         '点击锁定鼠标 · WASD 飞行 · 空格/Ctrl 升降 · Shift 加速 · F 线框 · R 重置',
         options.clampToGround ? 'G 自动俯冲。贴近地表时用 getHeightAtDirection 把相机托在地面上' : '飞近看网格分裂，飞远看合并。裙边盖住块与块的接缝',
-        `阶段函数 ${stage}（本 Demo 只画 S2 连续壳）`,
+        options.shell === 'quadtree'
+          ? `阶段函数 ${stage}（线框演示仍用四叉树）`
+          : `体素 ${stats.voxelStage ?? '—'} · 水平块 ${fmt(stats.blockSize, 0)} m`,
         `海拔 ${fmt(finalAltitude, 1)} m · 高度函数 ${fmt(finalHeight, 1)} m`,
         `叶子 ${stats.leaves} · 待生成 ${stats.pending} · 最深 ${stats.maxDepth} · 缓存 ${stats.cached}`,
         `相机全局 ${fmtVec(cameraPos, 1)}`,
