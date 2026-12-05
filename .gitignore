@@ -5,3 +5,10 @@ dist
 .DS_Store
 coverage
 tsconfig.tsbuildinfo
+
+# 本地贴图素材包（不入库；见 docs/贴图与材质规范.md）
+*.blend.zip
+
+# 视觉基准自动生成的报告（保留目录占位）
+reports/visual/*
+!reports/visual/.gitkeep
