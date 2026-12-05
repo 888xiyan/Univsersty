@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three'
 import { outlineBounds, type OutlineBlock } from '../voxel/Blueprint'
 
 const ROLE_COLOR: Record<string, [number, number, number]> = {
@@ -17,8 +17,8 @@ const FACES: Array<{ n: [number, number, number]; verts: [number, number, number
   { n: [0, 0, -1], verts: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
 ]
 
-/** 把外壳格子收成一个双面白膜网格。原点在包围盒中心，方便挂到 SpaceContainer 上。 */
-export function createWhiteboxMesh(blocks: readonly OutlineBlock[], blockSize = 1): Mesh {
+/** 把外壳格子收成一个双面网格。原点在包围盒中心。shaded 时走金属粗糙度，供木卫一舰体。 */
+export function createWhiteboxMesh(blocks: readonly OutlineBlock[], blockSize = 1, shaded = false): Mesh {
   const bounds = outlineBounds(blocks)
   const center = [
     ((bounds.min[0] + bounds.max[0]) / 2) * blockSize,
@@ -52,11 +52,11 @@ export function createWhiteboxMesh(blocks: readonly OutlineBlock[], blockSize = 
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
   geometry.setIndex(indices)
   geometry.computeBoundingSphere()
-  return new Mesh(
-    geometry,
-    new MeshBasicMaterial({
-      vertexColors: true,
-      side: DoubleSide,
-    }),
-  )
+  const material = shaded
+    ? new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.5, side: DoubleSide })
+    : new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })
+  const mesh = new Mesh(geometry, material)
+  mesh.castShadow = shaded
+  mesh.receiveShadow = shaded
+  return mesh
 }

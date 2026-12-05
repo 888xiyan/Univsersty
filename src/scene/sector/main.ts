@@ -9,7 +9,7 @@ import { fmt } from '../../demos/shared/format'
 import { PointerInput } from '../../demos/shared/input'
 import { startLoop } from '../../demos/shared/loop'
 import { createView } from '../../demos/shared/view'
-import { driveCameraLocal } from '../../game/camera/drive'
+import { clampChaseYaw, driveCameraLocal, orbitChaseOffset } from '../../game/camera/drive'
 import { HorizonIndicator } from '../../game/hud/HorizonIndicator'
 import { readHorizonVisible, writeHorizonVisible } from '../../game/hud/attitude'
 import { lookRotation } from '../../game/camera/look'
@@ -79,6 +79,7 @@ export function startSectorScene(): () => void {
   let shield = 100
   let grounded = false
   let log = ''
+  let chaseYaw = 0
 
   const stop = startLoop((dt) => {
     if (input.consumePress('KeyF')) renderer.setWireframe(!renderer.wireframe)
@@ -88,6 +89,8 @@ export function startSectorScene(): () => void {
       horizon.setVisible(showHorizon)
     }
     updateTransforms(universe)
+    const pointer = input.consumeLook()
+    chaseYaw = clampChaseYaw(chaseYaw + pointer.x * 0.0022)
     const thrust = input.down('KeyW') ? 1 : input.down('KeyS') ? -1 : 0
     const pitch = (input.down('KeyQ') ? 1 : 0) - (input.down('KeyE') ? 1 : 0)
     const yaw = (input.down('KeyA') ? 1 : 0) - (input.down('KeyD') ? 1 : 0)
@@ -96,7 +99,7 @@ export function startSectorScene(): () => void {
       flight,
       { thrust, pitch: pitch * 0.9, yaw: yaw * 0.9, roll: 0 },
       dt,
-      { planetPos: body.worldPos, heightAt: (dir) => body.getHeightAtDirection(dir), gravity: FLIGHT_GRAVITY },
+      { planetPos: body.worldPos, heightAt: (dir) => body.getHeightAtDirection(dir), gravity: FLIGHT_GRAVITY, surfaceRadius: body.radius },
       PROBES,
     )
     ship.worldPos.copy(stepped.position)
@@ -108,8 +111,9 @@ export function startSectorScene(): () => void {
     commitWorldPose(ship)
 
     const head = ship.worldPos.add(ship.worldRot.rotate(new Vec3(0, 1.2, -0.4)))
-    const desired = ship.worldPos.add(ship.worldRot.rotate(driveCameraLocal(1.6, 6, thrust)))
-    const cameraPos = clampSpringArm(head, desired, body.worldPos, (dir) => body.getHeightAtDirection(dir), () => false)
+    const arm = orbitChaseOffset(driveCameraLocal(1.6, 6, thrust), chaseYaw)
+    const desired = ship.worldPos.add(ship.worldRot.rotate(arm))
+    const cameraPos = clampSpringArm(head, desired, body.worldPos, (dir) => body.getHeightAtDirection(dir), () => false, 0.25, body.radius)
     const look = head.sub(cameraPos)
     const zenith = radialUp(ship.worldPos, body.worldPos)
     const cameraRot = lookRotation(zenith, look.lengthSq() > 1e-8 ? look : ship.worldRot.rotate(new Vec3(0, 0, -1)))
@@ -128,7 +132,7 @@ export function startSectorScene(): () => void {
         `sectorSeed ${spec.sectorSeed.toString(16).padStart(8, '0')} · 半径 ${fmt(spec.radius, 0)} m`,
         `T ${field.t.toFixed(3)} · M ${field.m.toFixed(3)} · D ${field.d.toFixed(3)}`,
         `海拔 ${fmt(altitude, 1)} m · ${grounded ? '贴地' : '飞行'} · 护盾 ${shield.toFixed(0)} · ${stats.voxelStage ?? '体素'}`,
-        `W/S 推力 · A/D 偏航 · Q/E 俯仰 · H 水平仪${showHorizon ? '开' : '关'} · 松手后会落回地表`,
+        `W 前进 S 后退 · A/D 转向 · 鼠标左右看 · Q/E 俯仰 · H 水平仪${showHorizon ? '开' : '关'} · 松手后会落回地表`,
         `叶子 ${stats.leaves}`,
         log || '这颗星由星区种子决定，再来一次还是同一颗',
       ].join('\n'),

@@ -111,6 +111,7 @@ export function startSandbox(): () => void {
     if (!paused && input.consumePress('Digit1')) building.select(1)
     if (!paused && input.consumePress('Digit2')) building.select(2)
     if (!paused && input.consumePress('Digit3')) building.select(3)
+    if (!paused && input.consumePress('Digit4')) building.select(4)
     if (!paused && input.consumePress('KeyB')) building.toggle()
     const placeClick = input.consumeClick(0)
     const removeClick = input.consumeClick(2)
@@ -135,7 +136,7 @@ export function startSandbox(): () => void {
         '平坦白膜 · 不加载太阳系',
         `格子 ${building.blockCount()} · ${exportNote}`,
         `剧情名字 ${registry.list().length} 个`,
-        'WASD 移动 · 空格上升 · 左键放 · 右键拆 · 1/2/3 选材',
+        'WASD 移动 · 空格上升 · 左键放 · 右键拆 · 1/2/3/4 选材',
         'Esc 剧情模式 · 导出后从「带回木卫一」回去看',
       ].join('\n'),
     )

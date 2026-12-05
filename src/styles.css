@@ -336,7 +336,63 @@ a { color: #8ecbff; }
   border: 1px solid rgba(232, 196, 122, 0.45);
   color: #f4e7c4;
   pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
+
+.nova-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e0a040;
+  color: #1c1408;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.repair-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 78px;
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 360px));
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(8, 12, 18, 0.78);
+  border: 1px solid rgba(232, 196, 122, 0.45);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.repair-bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #e0a040;
+}
+
+.audio-settings {
+  position: absolute;
+  right: 14px;
+  bottom: 36px;
+  z-index: 4;
+}
+
+.audio-settings > button,
+.audio-panel {
+  background: rgba(8, 12, 18, 0.92);
+  color: #e7eef8;
+  border: 1px solid rgba(140, 170, 210, 0.4);
+  border-radius: 8px;
+}
+
+.audio-settings > button { padding: 6px 10px; }
+.audio-panel { margin-top: 6px; padding: 8px 10px; display: grid; gap: 6px; min-width: 180px; }
+.audio-panel label { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 13px; }
+.audio-panel input[type='range'] { width: 96px; }
 
 .feedback {
   position: absolute;

@@ -54,7 +54,7 @@ export function sampleMacro(dir: Vec3, params: MacroParams): MacroSample {
   return { height, albedo, materialId: params.bodyKind === 'ARTIFICIAL' ? 1 : 0 }
 }
 
-/** 木卫一白膜：低频平原上叠一层可调频率的火山起伏，热区偏橙，冷区偏黄。 */
+/** 木卫一：硫磺平原、玄武冷区和火山热区。高度公式不变，只把颜色分成三种地表。 */
 function sampleIo(x: number, y: number, z: number, params: MacroParams): MacroSample {
   const continentFrequency = params.continentFrequency ?? 1.65
   const volcanoFrequency = params.volcanoFrequency ?? 14
@@ -72,10 +72,14 @@ function sampleIo(x: number, y: number, z: number, params: MacroParams): MacroSa
   const volcano = fbm3(x * volcanoFrequency, y * volcanoFrequency, z * volcanoFrequency, params.seed + 101, 3)
   const shaped = clamp(continent * 0.62 + hills * 0.2 + volcano * hot * volcanoMix, -1, 1)
   const height = params.radius + shaped * params.heightScale
-  const plain: [number, number, number] = [0.78, 0.58, 0.18]
-  const lava: [number, number, number] = [0.95, 0.3, 0.06]
-  const albedo = lerp3(plain, lava, hot)
-  return { height, albedo, materialId: hot > 0.65 ? 2 : 0 }
+  const warmth = mask * 0.5 + 0.5
+  const cold = smoothstep(0.48, 0.18, warmth)
+  const sulfur: [number, number, number] = [0.84, 0.64, 0.2]
+  const basalt: [number, number, number] = [0.24, 0.22, 0.2]
+  const lava: [number, number, number] = [0.96, 0.34, 0.07]
+  const albedo = lerp3(lerp3(sulfur, basalt, cold), lava, hot)
+  const materialId = hot > 0.45 ? 2 : cold > 0.45 ? 3 : 1
+  return { height, albedo, materialId }
 }
 
 function smoothstep(edge0: number, edge1: number, value: number): number {

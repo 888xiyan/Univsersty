@@ -26,7 +26,7 @@ describe('alpha-7 story and sandbox', () => {
   it('loads the awakening script and at least three story ids', () => {
     const root = parseStoryHtml(html)
     const ids = storyIdsIn(root)
-    expect([...ids].sort()).toEqual(['Escape_Pod', 'Io_Surface', 'Mothership', 'Scout_Io'])
+    expect([...ids].sort()).toEqual(['Escape_Pod', 'Io_Surface', 'Jupiter_Sky', 'Mothership', 'Scout_Io'])
     const story = loaded()
     expect(story.id).toBe('io_awakening')
     const pod = story.slots.find((slot) => slot.attrs.id === 'escape_pod')
@@ -35,33 +35,33 @@ describe('alpha-7 story and sandbox', () => {
     expect(pod?.attrs['blueprint-id']).toBe(slots.escapePod.blueprintId)
     expect(slots.escapePod.model).toBeNull()
     const fall = story.timelines.find((node) => node.attrs.id === slots.mothershipFall.id)
-    expect(fall?.children).toEqual([])
-    expect(slots.mothershipFall.nodes).toEqual([])
+    expect(fall?.children.length).toBeGreaterThan(0)
+    expect(slots.mothershipFall.nodes).toContain('narrator')
   })
 
-  it('plays landing, mining, building and repair placeholders as Nova', () => {
+  it('plays landing, mining, building and repair lines as Nova', () => {
     const story = loaded()
     const wake = story.signal('scene_start')
     const wakeLine = wake.find((line) => line.type === 'narrator')
     expect(wakeLine).toMatchObject({ type: 'narrator', speaker: 'Nova' })
-    if (wakeLine?.type === 'narrator') expect(wakeLine.text.includes('占位')).toBe(true)
+    if (wakeLine?.type === 'narrator') expect(wakeLine.text.includes('PLACEHOLDER')).toBe(false)
 
     const landed = story.signal('landed')
-    expect(landed.some((line) => line.type === 'narrator' && line.text.includes('PLACEHOLDER_LANDED'))).toBe(true)
+    expect(landed.some((line) => line.type === 'narrator' && line.text.includes('脚在壳上了'))).toBe(true)
     expect(landed.some((line) => line.type === 'box-action' && line.box === 'Mothership')).toBe(true)
 
     const mined = story.signal('mined')
-    expect(mined.some((line) => line.type === 'narrator' && line.speaker === 'Nova' && line.text.includes('PLACEHOLDER_MINED'))).toBe(true)
+    expect(mined.some((line) => line.type === 'narrator' && line.speaker === 'Nova' && line.text.includes('矿'))).toBe(true)
 
     const placed = story.signal('placed')
-    expect(placed.some((line) => line.type === 'narrator' && line.text.includes('PLACEHOLDER_PLACED'))).toBe(true)
+    expect(placed.some((line) => line.type === 'narrator' && line.text.includes('方块'))).toBe(true)
     expect(placed.some((line) => line.type === 'objective')).toBe(false)
     const five = story.signal('placed_5')
-    expect(five.some((line) => line.type === 'objective' && line.text.includes('占位'))).toBe(true)
+    expect(five.some((line) => line.type === 'objective' && line.text.includes('逃生舱'))).toBe(true)
 
     const repair = story.signal('repair_10')
-    expect(repair.some((line) => line.type === 'narrator' && line.text.includes('PLACEHOLDER_REPAIR_10'))).toBe(true)
-    expect(repair.some((line) => line.type === 'objective' && line.text.includes('+10%'))).toBe(true)
+    expect(repair.some((line) => line.type === 'narrator' && line.text.includes('百分之十'))).toBe(true)
+    expect(repair.some((line) => line.type === 'objective' && line.text.includes('百分之三十'))).toBe(true)
   })
 
   it('reports an unknown storyId and rejects tags outside the whitelist', () => {

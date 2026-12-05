@@ -32,7 +32,16 @@ export class FeedbackPanel {
 
   constructor(
     parent: HTMLElement,
-    private readonly context: () => { renderer: string; fps: number; position: [number, number, number]; parents: string[]; consoleLines: readonly string[] },
+    private readonly context: () => {
+      renderer: string
+      fps: number
+      position: [number, number, number]
+      parents: string[]
+      consoleLines: readonly string[]
+      leaves?: number
+      voxelStage?: string | null
+      blockSize?: number
+    },
   ) {
     this.root = document.createElement('form')
     this.root.className = 'feedback'
@@ -80,6 +89,9 @@ export class FeedbackPanel {
       consoleLines: live.consoleLines,
       position: live.position,
       parents: live.parents,
+      leaves: live.leaves,
+      voxelStage: live.voxelStage,
+      blockSize: live.blockSize,
       note: { type: this.type.value, summary: this.summary.value, steps: this.steps.value },
     })
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })

@@ -15,6 +15,20 @@ export const MOTHERSHIP_BLUEPRINT = {
   },
 } as const
 
+/** 逃生舱。REGULAR 白膜槽，精模仍缺。开场站在它旁边。 */
+export const ESCAPE_POD_BLUEPRINT = {
+  blueprintId: 'ship_escape_pod',
+  scaleClass: 'REGULAR',
+  seed: 2_184_001,
+  generatorVersion: '1.0',
+  rootBox: {
+    role: 'HULL_CORE',
+    size: [4, 3, 6],
+    door: { face: '+y', u0: 0.25, v0: 0.35, u1: 0.75, v1: 0.7 },
+    children: [{ role: 'COCKPIT', offset: [1, 3, 4], size: [2, 1, 2] }],
+  },
+} as const
+
 /** 侦查艇。结构对齐 PRD 的 scout 盒子树，尺度保持 REGULAR。 */
 export const SCOUT_BLUEPRINT = {
   blueprintId: 'ship_io_scout_v1',

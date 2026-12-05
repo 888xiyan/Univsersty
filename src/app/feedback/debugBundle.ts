@@ -7,6 +7,9 @@ export interface DebugBundleInput {
   position: [number, number, number]
   parents: readonly string[]
   note?: { type?: string; summary?: string; steps?: string }
+  leaves?: number
+  voxelStage?: string | null
+  blockSize?: number
 }
 
 export function buildDebugBundle(input: DebugBundleInput): Record<string, unknown> {
@@ -19,6 +22,9 @@ export function buildDebugBundle(input: DebugBundleInput): Record<string, unknow
     position: input.position,
     parents: input.parents,
     note: input.note ?? {},
+    leaves: input.leaves ?? null,
+    voxelStage: input.voxelStage ?? null,
+    blockSize: input.blockSize ?? null,
   }
 }
 

@@ -1,5 +1,6 @@
 import { Quat, Vec3 } from '../core/math64'
 import { lookRotation } from '../game/camera/look'
+import { columnSeparation } from './ColumnContact'
 import { probeWorld, type ContactProbe } from './ContactProbes'
 
 export const LAND_CLEARANCE = 0.35
@@ -25,6 +26,8 @@ export interface FlightWorld {
   planetPos: Vec3 | null
   heightAt: ((dir: Vec3) => number) | null
   gravity: number
+  /** 有半径时，接触按方块柱的顶和侧壁推出，而不是只沿径向抬。 */
+  surfaceRadius?: number
 }
 
 export interface FlightStep {
@@ -72,7 +75,37 @@ export function stepFlight(
   let grounded = false
   let impact = 0
   let log: string | null = null
-  if (world.planetPos && world.heightAt) {
+  if (world.planetPos && world.heightAt && (world.surfaceRadius ?? 0) > 0) {
+    const surfaceRadius = world.surfaceRadius ?? 0
+    for (let pass = 0; pass < 6; pass++) {
+      let worstDepth = 0
+      let worstDelta = new Vec3()
+      let worstNormal = radial
+      for (const probe of probes) {
+        const point = probeWorld(position, rotation, probe)
+        const push = columnSeparation(point, world.planetPos, surfaceRadius, world.heightAt, LAND_CLEARANCE)
+        if (push.depth <= worstDepth) continue
+        worstDepth = push.depth
+        worstDelta = push.point.sub(point)
+        worstNormal = push.normal
+      }
+      if (worstDepth <= 1e-4) break
+      grounded = true
+      position.addMut(worstDelta)
+      rotation = alignHull(rotation, worstNormal)
+      const inward = -velocity.dot(worstNormal)
+      if (inward > 0) {
+        impact = Math.max(impact, inward)
+        velocity.addMut(worstNormal.scale(inward))
+        if (inward >= HARD_LANDING_SPEED && pass === 0) {
+          const damage = Math.min(40, (inward - HARD_LANDING_SPEED) * 0.8)
+          shield = Math.max(0, shield - damage)
+          log = `硬着陆 ${inward.toFixed(0)} m/s，护盾 ${shield.toFixed(0)}`
+        }
+        velocity.scaleMut(0.82)
+      }
+    }
+  } else if (world.planetPos && world.heightAt) {
     for (let pass = 0; pass < 4; pass++) {
       let worst = 0
       let worstDir = radial

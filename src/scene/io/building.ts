@@ -169,7 +169,7 @@ export class IoBuilding {
     const block = buildBlock(this.materialId)
     const count = this.plot?.grid.size ?? 0
     const state = this.enabled ? '开' : '关'
-    return `建造 ${state} · ${block.name} · 基地 ${count} 块 · B 开关 · 左键放 · 右键拆 · 1/2/3 选材 · C 人称`
+    return `建造 ${state} · ${block.name} · 基地 ${count} 块 · B 开关 · 左键放 · 右键拆 · 1/2/3/4 选材 · C 人称`
   }
 
   dispose(): void {

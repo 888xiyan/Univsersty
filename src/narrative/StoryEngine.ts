@@ -69,6 +69,19 @@ export class StoryEngine {
     }
   }
 
+  /** 母舰坠落这类时间线一次性播完。wait 只记时长，由场景自己停住镜头。 */
+  play(id: string): StoryLine[] {
+    const timeline = this.timelines.find((node) => node.attrs.id === id)
+    if (!timeline) throw new StoryError(`unknown timeline: ${id}`)
+    const lines: StoryLine[] = []
+    for (const node of timeline.children) {
+      const handler = this.commands.get(node.tag)
+      if (!handler) throw new StoryError(`未知标签: ${node.tag}`)
+      lines.push(...handler(node, this.registry))
+    }
+    return lines
+  }
+
   signal(event: string): StoryLine[] {
     this.counts.set(event, (this.counts.get(event) ?? 0) + 1)
     const lines: StoryLine[] = []

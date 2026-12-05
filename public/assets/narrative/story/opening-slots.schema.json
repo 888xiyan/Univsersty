@@ -25,7 +25,7 @@
       "properties": {
         "id": { "const": "mothership_fall" },
         "kind": { "const": "timeline" },
-        "nodes": { "type": "array", "maxItems": 0 },
+        "nodes": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
         "note": { "type": "string" }
       }
     }

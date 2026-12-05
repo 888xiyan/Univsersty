@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Object3D, type Material } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshStandardMaterial, Object3D, type Material } from 'three'
 import { greedyMesh } from '../voxel/GreedyMesher'
 import type { VoxelCell } from '../voxel/VoxelGrid'
 import type { PlotMeshRequest, PlotMeshResponse } from '../voxel/workers/mesh.worker'
@@ -17,8 +17,15 @@ export class PlotRenderer {
   private lastBlockSize = 1
 
   constructor() {
-    this.material = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })
+    this.material = new MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0.16,
+      side: DoubleSide,
+    })
     this.mesh = new Mesh(new BufferGeometry(), this.material)
+    this.mesh.castShadow = true
+    this.mesh.receiveShadow = true
     this.mesh.userData.kind = 'plot'
     this.mesh.frustumCulled = false
     this.mesh.visible = false

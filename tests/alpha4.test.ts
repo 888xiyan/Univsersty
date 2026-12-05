@@ -244,8 +244,8 @@ describe('P7 与轨道', () => {
     expect(sectorIndex(SOL_ANCHOR.x, SOL_ANCHOR.y, SOL_ANCHOR.z)).toEqual([0, 0, 0])
     expect(sectorKind(0, 0, 0)).toBe('sol')
     expect(sectorKind(10, 0, 0)).toBe('procedural')
-    expect(driveCameraLocal(2, 8, 0).z).toBeCloseTo(-17.6, 5)
-    expect(driveCameraLocal(2, 8, 1).z).toBeLessThan(driveCameraLocal(2, 8, 0).z)
+    expect(driveCameraLocal(2, 8, 0).z).toBeCloseTo(17.6, 5)
+    expect(driveCameraLocal(2, 8, 1).z).toBeGreaterThan(driveCameraLocal(2, 8, 0).z)
   })
 
   it('从地表抬头加速再落回，探针不埋进高度函数', () => {

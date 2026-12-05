@@ -3,7 +3,7 @@ import { directionOnSphere, FACE_IDS, faceOfDirection, type FaceId } from './Cub
 import { shellGrid, voxelLodStage, type VoxelLodStage } from './VoxelLod'
 
 const L2_WINDOW = 36
-const L3_WINDOW = 48
+export const L3_WINDOW = 48
 
 export interface SurfaceSample {
   height: number
@@ -14,6 +14,8 @@ export interface VoxelShellInput {
   radius: number
   cameraLocal: Vec3
   sample: (dir: Vec3) => SurfaceSample
+  /** 近处方块另按块流送。这里只留盖住地平线的粗层，中间不挖洞。 */
+  coverOnly?: boolean
 }
 
 export interface VoxelShellPart {
@@ -58,6 +60,9 @@ export function buildVoxelShell(input: VoxelShellInput): VoxelShellMesh {
     const fine = windowAngle(grid.l2, L2_WINDOW)
     parts.push(buildLayer(input, cam, grid.l1, null, 0, { cam, keep: fine, cell: halfCell(grid.l1) }))
     parts.push(buildLayer(input, cam, grid.l2, L2_WINDOW, 1, null))
+  } else if (input.coverOnly) {
+    parts.push(buildLayer(input, cam, grid.l1, null, 0, null))
+    parts.push(buildLayer(input, cam, grid.l2, L2_WINDOW, 1, null))
   } else {
     const mid = windowAngle(grid.l2, L2_WINDOW)
     const near = windowAngle(grid.l3, L3_WINDOW)
@@ -68,6 +73,24 @@ export function buildVoxelShell(input: VoxelShellInput): VoxelShellMesh {
   const chunks = parts.reduce((sum, part) => sum + part.cells, 0)
   const blockSize = stage === 'L3_SURFACE' ? grid.fineBlock : stage === 'L2_STREAM' ? (Math.PI / 2) * input.radius / grid.l2 : (Math.PI / 2) * input.radius / (stage === 'L0_DEEP' ? grid.l0 : grid.l1)
   return { stage, blockSize, parts: parts.filter((part) => part.quads > 0), chunks }
+}
+
+/** 近处的一块方块柱。边长沿 L3 格子计，不重做整颗壳。 */
+export function buildColumnPatch(
+  input: VoxelShellInput,
+  patch: { face: FaceId; i0: number; j0: number; size: number },
+): VoxelShellPart {
+  const cells = shellGrid(input.radius).l3
+  const built = buildFace(input, patch.face, cells, patch.i0, patch.i0 + patch.size, patch.j0, patch.j0 + patch.size, null)
+  return {
+    layer: 2,
+    positions: new Float32Array(built.positions),
+    normals: new Float32Array(built.normals),
+    colors: new Float32Array(built.colors),
+    indices: new Uint32Array(built.indices),
+    quads: built.quads,
+    cells: built.cells,
+  }
 }
 
 /** 相机移动超过半个窗口才需要重做网格。 */

@@ -48,7 +48,7 @@ function rejectUnsafe(html: string): void {
 function assertTree(root: StoryNode): void {
   for (const child of root.children) {
     if (!ROOT_CHILDREN.has(child.tag)) throw new StoryError(`未知标签: ${child.tag}`)
-    if (child.tag === 'when') {
+    if (child.tag === 'when' || child.tag === 'timeline') {
       for (const step of child.children) {
         if (!STEP_TAGS.has(step.tag)) throw new StoryError(`未知标签: ${step.tag}`)
         if (step.children.length > 0) throw new StoryError(`未知标签: ${step.children[0]!.tag}`)

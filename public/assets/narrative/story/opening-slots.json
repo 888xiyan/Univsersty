@@ -5,12 +5,12 @@
     "scaleClass": "REGULAR",
     "blueprintId": "ship_escape_pod",
     "model": null,
-    "note": "占位。模型可缺。"
+    "note": "白膜舱已挂到场景，精模仍空。"
   },
   "mothershipFall": {
     "id": "mothership_fall",
     "kind": "timeline",
-    "nodes": [],
-    "note": "空节点。坠落镜头不在本阶段。"
+    "nodes": ["narrator", "camera", "wait"],
+    "note": "镜头加字幕。精模坠落留到体验服。"
   }
 }

@@ -19,6 +19,7 @@ export const IO_STORY_DEFAULTS: readonly StoryBinding[] = [
   { storyId: 'Mothership', containerId: 'mothership', kind: 'ship' },
   { storyId: 'Scout_Io', containerId: 'scout', kind: 'ship' },
   { storyId: 'Escape_Pod', containerId: 'escape-pod-slot', kind: 'ship' },
+  { storyId: 'Jupiter_Sky', containerId: 'jupiter-sky', kind: 'anchor' },
 ]
 
 export function saveBindings(store: BindingStore, bindings: readonly StoryBinding[]): void {
@@ -40,9 +41,15 @@ export function loadBindings(store: BindingStore): StoryBinding[] {
 export function restoreRegistry(store: BindingStore): StoryRegistry {
   const registry = new StoryRegistry()
   const saved = loadBindings(store)
-  const rows = saved.length > 0 ? saved : IO_STORY_DEFAULTS
+  const rows = saved.length > 0 ? [...saved] : [...IO_STORY_DEFAULTS]
   for (const row of rows) registry.bind(row.storyId, row.containerId, row.kind)
-  if (saved.length === 0) saveBindings(store, registry.list())
+  let dirty = saved.length === 0
+  for (const row of IO_STORY_DEFAULTS) {
+    if (registry.list().some((binding) => binding.storyId === row.storyId)) continue
+    registry.bind(row.storyId, row.containerId, row.kind)
+    dirty = true
+  }
+  if (dirty) saveBindings(store, registry.list())
   return registry
 }
 

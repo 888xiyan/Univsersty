@@ -9,7 +9,7 @@ import { fmt, fmtVec } from '../../demos/shared/format'
 import { PointerInput } from '../../demos/shared/input'
 import { startLoop } from '../../demos/shared/loop'
 import { createView } from '../../demos/shared/view'
-import { driveCameraLocal } from '../../game/camera/drive'
+import { clampChaseYaw, driveCameraLocal, orbitChaseOffset } from '../../game/camera/drive'
 import { HorizonIndicator } from '../../game/hud/HorizonIndicator'
 import { readHorizonVisible, writeHorizonVisible } from '../../game/hud/attitude'
 import { lookRotation } from '../../game/camera/look'
@@ -81,6 +81,7 @@ export function startSolScene(): () => void {
   let log = ''
   let focusId = 'io'
   let thrust = 0
+  let chaseYaw = 0
   placeOrbits(system, 0)
   updateTransforms(system.universe)
   const spawnUp = new Vec3(0, 0, 1)
@@ -119,6 +120,8 @@ export function startSolScene(): () => void {
     placeOrbits(system, time)
     updateTransforms(system.universe)
     const planet = landingBody(system, ship.worldPos)
+    const look = input.consumeLook()
+    if (!firstPerson) chaseYaw = clampChaseYaw(chaseYaw + look.x * 0.0022)
     thrust = input.down('KeyW') ? 1 : input.down('KeyS') ? -1 : 0
     const yawRate = (input.down('KeyA') ? 1 : 0) - (input.down('KeyD') ? 1 : 0)
 
@@ -133,48 +136,25 @@ export function startSolScene(): () => void {
           planetPos: planet ? planet.worldPos : null,
           heightAt: planet ? (dir) => planet.getHeightAtDirection(dir) : null,
           gravity: planet ? FLIGHT_GRAVITY : 0,
+          surfaceRadius: planet ? planet.radius : 0,
         },
         PROBES,
       )
-      let position = stepped.position
-      let velocity = stepped.velocity
-      const pushed = pushVehicleCorners(
-        position,
-        stepped.rotation,
-        CORNERS,
-        1,
-        shellCell,
-        (point) => bay.worldRot.clone().invert().rotate(point.sub(bay.worldPos)),
-        (local) => bay.worldPos.add(bay.worldRot.rotate(local)),
-        bayAabb(bay),
-      )
-      if (pushed.pushed) {
-        position = pushed.position
-        if (pushed.clearVelocity) velocity = new Vec3()
-      }
-      ship.worldPos.copy(position)
-      ship.worldVel.copy(velocity)
+      const ejected = ejectFromBay(stepped.position, stepped.velocity, stepped.rotation, bay)
+      ship.worldPos.copy(ejected.position)
+      ship.worldVel.copy(ejected.velocity)
       ship.worldRot.copy(stepped.rotation)
       shield = stepped.shield
       grounded = stepped.grounded
       if (stepped.log) log = stepped.log
     } else if (planet) {
-      const rover = stepRover(ship.worldPos, roverYaw, roverSpeed, thrust, yawRate * 0.8, dt, planet.worldPos, (dir) => planet.getHeightAtDirection(dir), ROVER)
-      const pushed = pushVehicleCorners(
-        rover.position,
-        rover.rotation,
-        CORNERS,
-        1,
-        shellCell,
-        (point) => bay.worldRot.clone().invert().rotate(point.sub(bay.worldPos)),
-        (local) => bay.worldPos.add(bay.worldRot.rotate(local)),
-        bayAabb(bay),
-      )
-      ship.worldPos.copy(pushed.position)
+      const rover = stepRover(ship.worldPos, roverYaw, roverSpeed, thrust, yawRate * 0.8, dt, planet.worldPos, (dir) => planet.getHeightAtDirection(dir), ROVER, planet.radius)
+      const ejected = ejectFromBay(rover.position, rover.rotation.rotate(new Vec3(0, 0, -rover.speed)), rover.rotation, bay)
+      ship.worldPos.copy(ejected.position)
       ship.worldRot.copy(rover.rotation)
-      ship.worldVel.copy(rover.rotation.rotate(new Vec3(0, 0, -rover.speed)))
+      ship.worldVel.copy(ejected.velocity)
       roverYaw = rover.yaw
-      roverSpeed = pushed.clearVelocity ? 0 : rover.speed
+      roverSpeed = ejected.blocked ? 0 : rover.speed
       grounded = true
     }
 
@@ -182,7 +162,7 @@ export function startSolScene(): () => void {
     if (nextParent !== ship.parent) reparent(ship, nextParent)
     else commitWorldPose(ship)
 
-    const camera = frameCamera(ship, planet, firstPerson, thrust)
+    const camera = frameCamera(ship, planet, firstPerson, thrust, chaseYaw)
     view.floating.setCamera(camera.position, camera.rotation)
     view.floating.pinCamera(view.camera)
     view.stars.update(camera.rotation)
@@ -232,8 +212,8 @@ export function startSolScene(): () => void {
         `档案 Sector (0, 0, 0) · 所在 Sector (${sector[0]}, ${sector[1]}, ${sector[2]})`,
         `父链 ${parentChain(ship).join(' / ')}`,
         mode === 'ship'
-          ? `侦查艇 · W/S 推力 · A/D 偏航 · Q/E 俯仰 · C 人称 · G 下车 · T 时间 · H 水平仪${showHorizon ? '开' : '关'}`
-          : `探测车 · W/S 行驶 · A/D 转向 · G 回船 · C 人称 · H 水平仪${showHorizon ? '开' : '关'}`,
+          ? `侦查艇 · W 前进 S 后退 · A/D 转向 · 鼠标左右看 · Q/E 俯仰 · C 人称 · G 下车 · T 时间 · H 水平仪${showHorizon ? '开' : '关'}`
+          : `探测车 · W 前进 S 后退 · A/D 转向 · 鼠标左右看 · G 回船 · C 人称 · H 水平仪${showHorizon ? '开' : '关'}`,
         here === null ? '深空' : `海拔 ${fmt(here, 1)} m · ${grounded ? '贴地' : '飞行'} · ${planet?.name ?? ''}`,
         `速度 ${fmt(ship.worldVel.length(), 1)} m/s · 护盾 ${shield.toFixed(0)} · T ${time.toFixed(0)} s · ${timeScale}×`,
         `焦点 ${focus.body.name} · ${stats.voxelStage ?? '四叉树'} · 叶子 ${stats.leaves} · 在场 ${loaded.join('、')}`,
@@ -288,6 +268,7 @@ function frameCamera(
   planet: CelestialBody | null,
   firstPerson: boolean,
   thrust: number,
+  chaseYaw: number,
 ): { position: Vec3; rotation: Quat } {
   if (firstPerson) {
     return {
@@ -296,9 +277,10 @@ function frameCamera(
     }
   }
   const head = ship.worldPos.add(ship.worldRot.rotate(new Vec3(0, 1.2, -0.4)))
-  const desired = ship.worldPos.add(ship.worldRot.rotate(driveCameraLocal(1.6, 6, thrust)))
+  const arm = orbitChaseOffset(driveCameraLocal(1.6, 6, thrust), chaseYaw)
+  const desired = ship.worldPos.add(ship.worldRot.rotate(arm))
   const position = planet
-    ? clampSpringArm(head, desired, planet.worldPos, (dir) => planet.getHeightAtDirection(dir), () => false)
+    ? clampSpringArm(head, desired, planet.worldPos, (dir) => planet.getHeightAtDirection(dir), () => false, 0.25, planet.radius)
     : desired
   const horizon = planet ? radialUp(ship.worldPos, planet.worldPos) : ship.worldRot.rotate(new Vec3(0, 1, 0))
   const look = head.sub(position)
@@ -336,6 +318,34 @@ function bayAabb(bay: SpaceContainer) {
     maxZ = Math.max(maxZ, corner.z)
   }
   return { minX, minY, minZ, maxX, maxY, maxZ }
+}
+
+function ejectFromBay(
+  position: Vec3,
+  velocity: Vec3,
+  rotation: Quat,
+  bay: SpaceContainer,
+): { position: Vec3; velocity: Vec3; blocked: boolean } {
+  let next = position
+  let speed = velocity
+  let blocked = false
+  for (let pass = 0; pass < 8; pass++) {
+    const pushed = pushVehicleCorners(
+      next,
+      rotation,
+      CORNERS,
+      1,
+      shellCell,
+      (point) => bay.worldRot.clone().invert().rotate(point.sub(bay.worldPos)),
+      (local) => bay.worldPos.add(bay.worldRot.rotate(local)),
+      bayAabb(bay),
+    )
+    if (!pushed.pushed) break
+    blocked = true
+    next = pushed.position
+    if (pushed.clearVelocity) speed = new Vec3()
+  }
+  return { position: next, velocity: speed, blocked }
 }
 
 function shellCell(x: number, y: number, z: number): boolean {

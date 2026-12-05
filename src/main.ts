@@ -42,8 +42,8 @@ function renderLauncher(): void {
     <main class="launcher">
       <section class="panel">
         <h1>Univsersty</h1>
-        <p class="tag">${GAME_CONFIG.version} · ${GAME_CONFIG.channel} · 试验机 Alpha-7</p>
-        <p>木卫一的第一幕走剧情脚本。工程沙盒里搭的白膜可以导出，再带回木卫一。</p>
+        <p class="tag">${GAME_CONFIG.version} · ${GAME_CONFIG.channel} · 试验机 Alpha-8</p>
+        <p>木卫一能看出硫磺地和木星。新游戏从逃生舱旁开始，Nova 用定稿口吻带你把母舰修过百分之三十。</p>
         <ol>
           <li><a href="/scene/starmap">星图 · 噪声场</a><br />选三个 Sector，看 T/M/D。离开太阳系会落到一颗由种子决定的白膜星。</li>
           <li><a href="/boot">Boot · 离线进入</a><br />新游戏或继续，勾选母舰和侦查艇，再进入木卫一。</li>

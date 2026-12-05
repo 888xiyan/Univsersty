@@ -55,8 +55,9 @@ export class OnFoot {
     heightAt: (dir: Vec3) => number,
     volumes: readonly BlockVolume[],
     interior: boolean,
+    surfaceRadius = 0,
   ): void {
-    this.feet = stepWalk(this.feet, this.yaw, wishRight, wishForward, dt, planet, heightAt, volumes)
+    this.feet = stepWalk(this.feet, this.yaw, wishRight, wishForward, dt, planet, heightAt, volumes, surfaceRadius)
     this.up = radialUp(this.feet, planet)
     this.interior = interior
     const face = facing(this.up, this.yaw)
@@ -68,7 +69,7 @@ export class OnFoot {
       return
     }
     const desired = desiredThirdPerson(this.feet, this.up, look.scale(-1))
-    this.cameraPos = clampSpringArm(head, desired, planet, heightAt, (point) => pointBlocked(point, volumes))
+    this.cameraPos = clampSpringArm(head, desired, planet, heightAt, (point) => pointBlocked(point, volumes), 0.25, surfaceRadius)
     this.cameraRot = lookRotation(this.up, head.add(look.scale(6)).sub(this.cameraPos))
   }
 }

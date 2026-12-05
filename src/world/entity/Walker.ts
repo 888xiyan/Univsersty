@@ -1,4 +1,6 @@
 import { Vec3 } from '../../core/math64'
+import { columnEdges, locateColumn, neighborDirection, tangentAway } from '../../physics/ColumnContact'
+import { l3BlockSize } from '../celestial/VoxelLod'
 
 export const CAPSULE_RADIUS = 0.35
 export const CAPSULE_HEIGHT = 1.8
@@ -18,7 +20,12 @@ export function radialUp(feet: Vec3, planet: Vec3): Vec3 {
   return offset.normalize()
 }
 
-export function plantOnSurface(point: Vec3, planet: Vec3, heightAt: (dir: Vec3) => number): Vec3 {
+export function plantOnSurface(
+  point: Vec3,
+  planet: Vec3,
+  heightAt: (dir: Vec3) => number,
+  maxLift = Number.POSITIVE_INFINITY,
+): Vec3 {
   const offset = point.sub(planet)
   const dir = offset.lengthSq() === 0 ? new Vec3(0, 0, 1) : offset.normalize()
   const planted = planet.add(dir.scale(heightAt(dir)))
@@ -30,7 +37,7 @@ export function plantOnSurface(point: Vec3, planet: Vec3, heightAt: (dir: Vec3) 
     const distance = delta.length()
     if (distance === 0) continue
     const gap = heightAt(delta.scale(1 / distance)) - distance
-    if (gap > lift) lift = gap
+    if (gap > lift && gap <= maxLift) lift = gap
   }
   return lift > 0 ? planted.add(dir.scale(lift)) : planted
 }
@@ -73,20 +80,59 @@ export function stepWalk(
   planet: Vec3,
   heightAt: (dir: Vec3) => number,
   volumes: readonly BlockVolume[],
+  surfaceRadius = 0,
 ): Vec3 {
   const up = radialUp(feet, planet)
   const face = facing(up, yaw)
   const wish = face.forward.scale(wishForward).add(face.right.scale(wishRight))
   let next = feet
   if (wish.lengthSq() > 0) next = feet.add(wish.normalize().scale(WALK_SPEED * dt))
-  next = plantOnSurface(next, planet, heightAt)
+  const maxLift = surfaceRadius > 0 ? l3BlockSize(surfaceRadius) * 1.01 : Number.POSITIVE_INFINITY
+  next = plantOnSurface(next, planet, heightAt, maxLift)
+  if (surfaceRadius > 0) next = keepFeetOnBlocks(next, planet, surfaceRadius, heightAt, maxLift)
   let supportUp = radialUp(next, planet)
   for (const volume of volumes) {
     next = resolveAgainst(next, supportUp, volume)
     supportUp = radialUp(next, planet)
   }
   if (supported(next, supportUp, volumes)) return next
-  return plantOnSurface(next, planet, heightAt)
+  next = plantOnSurface(next, planet, heightAt, maxLift)
+  if (surfaceRadius > 0) next = keepFeetOnBlocks(next, planet, surfaceRadius, heightAt, maxLift)
+  return next
+}
+
+/** 脚可以迈上一块。再高的邻柱当成墙，把胶囊沿切面推回矮柱。 */
+function keepFeetOnBlocks(
+  feet: Vec3,
+  planet: Vec3,
+  surfaceRadius: number,
+  heightAt: (dir: Vec3) => number,
+  maxLift: number,
+): Vec3 {
+  const block = l3BlockSize(surfaceRadius)
+  let point = feet
+  for (let pass = 0; pass < 4; pass++) {
+    const offset = point.sub(planet)
+    const dist = offset.length()
+    if (dist === 0) break
+    const dir = offset.scale(1 / dist)
+    const hit = locateColumn(dir, surfaceRadius)
+    const here = heightAt(dir)
+    let bestGap = Infinity
+    let push = new Vec3()
+    for (const edge of columnEdges(hit)) {
+      if (edge.gap >= CAPSULE_RADIUS || edge.gap >= bestGap) continue
+      const neighbor = neighborDirection(hit, edge.di, edge.dj)
+      if (heightAt(neighbor) <= here + block * 1.01) continue
+      const away = tangentAway(dir, neighbor)
+      if (away.lengthSq() === 0) continue
+      bestGap = edge.gap
+      push = away.scale(CAPSULE_RADIUS - edge.gap + 0.02)
+    }
+    if (!Number.isFinite(bestGap)) break
+    point = plantOnSurface(point.add(push), planet, heightAt, maxLift)
+  }
+  return point
 }
 
 export function pointBlocked(point: Vec3, volumes: readonly BlockVolume[]): boolean {

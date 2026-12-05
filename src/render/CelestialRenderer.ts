@@ -26,8 +26,9 @@ import {
 } from '../world/celestial/QuadtreeLOD'
 import type { FaceId } from '../world/celestial/CubeSphere'
 import TerrainWorker from '../world/celestial/workers/terrain.worker.ts?worker'
-import { buildVoxelShell, voxelShellKey, type VoxelShellPart } from '../world/celestial/VoxelShell'
-import type { VoxelLodStage } from '../world/celestial/VoxelLod'
+import { buildColumnPatch, buildVoxelShell, voxelShellKey, type VoxelShellPart } from '../world/celestial/VoxelShell'
+import { voxelLodStage, type VoxelLodStage } from '../world/celestial/VoxelLod'
+import { nearChunkKey, nearChunksAround, surfaceCoverKey } from '../world/celestial/NearField'
 import type { FloatingOrigin } from './FloatingOrigin'
 
 const LOD_COLORS = [0x3d7ea6, 0x2a9d8f, 0x8ab832, 0xe9c46a, 0xf4a261, 0xe76f51, 0xd4a5ff, 0xf4f7fb]
@@ -83,7 +84,9 @@ export class CelestialRenderer {
   private voxelKey = ''
   private voxelStage: VoxelLodStage | null = null
   private voxelBlock = 0
+  private nearSignature = ''
   private readonly voxelMeshes: Mesh[] = []
+  private readonly nearMeshes = new Map<string, Mesh>()
   private readonly voxelMaterials: MeshStandardMaterial[] = []
   private readonly worldCenter = new Vec3()
   private readonly rotated = new Vec3()
@@ -129,6 +132,7 @@ export class CelestialRenderer {
     if (body.scaleClass !== 'PLANETARY') {
       for (const record of this.cache.values()) record.mesh.visible = false
       for (const mesh of this.voxelMeshes) mesh.visible = false
+      for (const mesh of this.nearMeshes.values()) mesh.visible = false
       return { leaves: 0, pending: this.keyToRequest.size, maxDepth: 0, cached: this.cache.size, shell: this.shell, voxelStage: null, blockSize: 0 }
     }
 
@@ -227,6 +231,7 @@ export class CelestialRenderer {
       record.mesh.material = this.materialFor(depth)
     }
     for (const mesh of this.voxelMeshes) mesh.material = this.voxelMaterial(Number(mesh.userData.layer ?? 0))
+    for (const mesh of this.nearMeshes.values()) mesh.material = this.voxelMaterial(Number(mesh.userData.layer ?? 2))
   }
 
   dispose(): void {
@@ -255,6 +260,9 @@ export class CelestialRenderer {
       body.volcanoMix,
       body.voxelChunks.size,
     ].join(':')
+    const distance = this.cameraLocal.length()
+    if (voxelLodStage(distance, body.radius) === 'L3_SURFACE') return this.updateNearSurface(body, floating, signature)
+    if (this.nearMeshes.size > 0) this.clearNear()
     const key = voxelShellKey(body.radius, signature, this.cameraLocal)
     if (key !== this.voxelKey) {
       const shell = buildVoxelShell({
@@ -262,7 +270,7 @@ export class CelestialRenderer {
         cameraLocal: this.cameraLocal,
         sample: (dir) => body.surfaceSample(dir),
       })
-      this.clearVoxel()
+      this.clearFar()
       for (const part of shell.parts) this.addVoxelPart(part)
       this.voxelKey = key
       this.voxelStage = shell.stage
@@ -284,7 +292,73 @@ export class CelestialRenderer {
     }
   }
 
+  /** 贴地时粗壳留着，近处按块补上。每帧最多新做一块，避免走路时整壳闪一下再卡住。 */
+  private updateNearSurface(body: CelestialBody, floating: FloatingOrigin, signature: string): CelestialFrameStats {
+    if (this.nearSignature !== signature) {
+      this.clearNear()
+      this.nearSignature = signature
+    }
+    const coverKey = surfaceCoverKey(signature, this.cameraLocal, body.radius)
+    if (coverKey !== this.voxelKey) {
+      const shell = buildVoxelShell({
+        radius: body.radius,
+        cameraLocal: this.cameraLocal,
+        sample: (dir) => body.surfaceSample(dir),
+        coverOnly: true,
+      })
+      this.clearFar()
+      for (const part of shell.parts) this.addVoxelPart(part)
+      this.voxelKey = coverKey
+      this.voxelStage = 'L3_SURFACE'
+      this.voxelBlock = shell.blockSize
+    }
+    const wanted = nearChunksAround(this.cameraLocal, body.radius)
+    const keep = new Set(wanted.map((chunk) => nearChunkKey(chunk)))
+    for (const [key, mesh] of this.nearMeshes) {
+      if (keep.has(key)) continue
+      this.scene.remove(mesh)
+      mesh.geometry.dispose()
+      this.nearMeshes.delete(key)
+    }
+    const sample = (dir: Vec3) => body.surfaceSample(dir)
+    let built = 0
+    for (const chunk of wanted) {
+      const key = nearChunkKey(chunk)
+      if (this.nearMeshes.has(key)) continue
+      if (built >= 1) break
+      const part = buildColumnPatch(
+        { radius: body.radius, cameraLocal: this.cameraLocal, sample },
+        chunk,
+      )
+      this.nearMeshes.set(key, this.meshFromPart(part))
+      built += 1
+    }
+    for (const mesh of this.voxelMeshes) {
+      mesh.visible = true
+      floating.sync(mesh, body.worldPos, body.worldRot)
+    }
+    for (const mesh of this.nearMeshes.values()) {
+      mesh.visible = true
+      floating.sync(mesh, body.worldPos, body.worldRot)
+    }
+    let missing = 0
+    for (const chunk of wanted) if (!this.nearMeshes.has(nearChunkKey(chunk))) missing += 1
+    return {
+      leaves: this.voxelMeshes.length > 0 ? 6 : 0,
+      pending: missing,
+      maxDepth: 3,
+      cached: this.voxelMeshes.length + this.nearMeshes.size,
+      shell: 'voxel',
+      voxelStage: 'L3_SURFACE',
+      blockSize: this.voxelBlock,
+    }
+  }
+
   private addVoxelPart(part: VoxelShellPart): void {
+    this.voxelMeshes.push(this.meshFromPart(part))
+  }
+
+  private meshFromPart(part: VoxelShellPart): Mesh {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(part.positions, 3))
     geometry.setAttribute('normal', new BufferAttribute(part.normals, 3))
@@ -293,10 +367,11 @@ export class CelestialRenderer {
     geometry.computeBoundingSphere()
     const mesh = new Mesh(geometry, this.voxelMaterial(part.layer))
     mesh.frustumCulled = false
+    mesh.receiveShadow = true
     mesh.userData.kind = 'terrain'
     mesh.userData.layer = part.layer
     this.scene.add(mesh)
-    this.voxelMeshes.push(mesh)
+    return mesh
   }
 
   private voxelMaterial(layer: number): Material {
@@ -318,12 +393,27 @@ export class CelestialRenderer {
   }
 
   private clearVoxel(): void {
+    this.clearFar()
+    this.clearNear()
+    this.voxelKey = ''
+    this.nearSignature = ''
+  }
+
+  private clearFar(): void {
     for (const mesh of this.voxelMeshes) {
       this.scene.remove(mesh)
       mesh.geometry.dispose()
     }
     this.voxelMeshes.length = 0
     this.voxelKey = ''
+  }
+
+  private clearNear(): void {
+    for (const mesh of this.nearMeshes.values()) {
+      this.scene.remove(mesh)
+      mesh.geometry.dispose()
+    }
+    this.nearMeshes.clear()
   }
 
   private request(node: QuadNode, body: CelestialBody, skirt: boolean): void {

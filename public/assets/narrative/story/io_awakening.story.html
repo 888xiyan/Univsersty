@@ -1,35 +1,43 @@
-<!-- io_awakening.story.html — 第一幕占位。正文都是占位，speaker 固定 Nova。 -->
+<!-- io_awakening.story.html — 第一幕。speaker 固定 Nova。 -->
 <story id="io_awakening" title="坠落木卫一">
-  <!-- 开场槽位：逃生舱 REGULAR 蓝图槽，模型可缺。见 opening-slots.json -->
-  <slot id="escape_pod" kind="blueprint" scale-class="REGULAR" blueprint-id="ship_escape_pod" note="占位，模型可缺"></slot>
-  <!-- 母舰坠落 timeline 空节点，不放镜头 -->
-  <timeline id="mothership_fall" note="空节点"></timeline>
+  <!-- 开场槽位：逃生舱 REGULAR 蓝图。精模仍空，场景里挂白膜舱。见 opening-slots.json -->
+  <slot id="escape_pod" kind="blueprint" scale-class="REGULAR" blueprint-id="ship_escape_pod" note="白膜舱已挂，精模可缺"></slot>
+  <timeline id="mothership_fall">
+    <narrator speaker="Nova">反物质环在跃迁末段裂开了。逃生舱先砸在硫磺上，母舰还在你头顶慢慢掉。</narrator>
+    <camera mode="look_up" target-box="Jupiter_Sky"></camera>
+    <wait sec="3.5"></wait>
+  </timeline>
 
   <when box="Io_Surface" event="scene_start" once="true">
-    <narrator speaker="Nova">占位：PLACEHOLDER_WAKE。信号回来了，先把第一幕走完。</narrator>
+    <narrator speaker="Nova">我是 Nova。母舰残段还听得见我。先站稳，别急着看木星。</narrator>
     <camera mode="first_person" target-box="Io_Surface"></camera>
     <box-action box="Escape_Pod" type="hold"></box-action>
   </when>
 
   <when box="Io_Surface" event="landed" once="true">
-    <narrator speaker="Nova">占位：PLACEHOLDER_LANDED。脚已经落地。</narrator>
-    <objective text="占位：PLACEHOLDER_OBJECTIVE_SURVEY"></objective>
+    <narrator speaker="Nova">脚在壳上了。舱门还开着，硫矿就在旁边。</narrator>
+    <objective text="走到硫矿旁，按 E 采集"></objective>
     <box-action box="Mothership" type="hold"></box-action>
   </when>
 
   <when box="Scout_Io" event="mined" once="true">
-    <narrator speaker="Nova">占位：PLACEHOLDER_MINED。矿记进修复账了。</narrator>
+    <narrator speaker="Nova">这块矿我记下了。每采一块，修复读数往上走一成。</narrator>
   </when>
 
   <when box="Mothership" event="placed" once="true">
-    <narrator speaker="Nova">占位：PLACEHOLDER_PLACED。这块站住了。</narrator>
+    <narrator speaker="Nova">方块咬住地面了。顺着法线往外长，别往球心里挖。</narrator>
     <wait-for event="placed_5" count="1"></wait-for>
-    <objective text="占位：PLACEHOLDER_OBJECTIVE_FIVE"></objective>
+    <objective text="再堆几块，给逃生舱挡风"></objective>
   </when>
 
   <when box="Io_Surface" event="repair_10" once="true">
-    <narrator speaker="Nova">占位：PLACEHOLDER_REPAIR_10。修复过了百分之十。</narrator>
-    <objective text="占位：修复进度 +10%"></objective>
+    <narrator speaker="Nova">修复到百分之十。壳开始答应我了，再采两块就能点亮生活舱。</narrator>
+    <objective text="继续采集，把修复推到百分之三十"></objective>
     <box-action box="Scout_Io" type="note"></box-action>
+  </when>
+
+  <when box="Io_Surface" event="repair_30" once="true">
+    <narrator speaker="Nova">百分之三十。推进器还是哑的，生活舱的灯我能点亮了。</narrator>
+    <objective text="母舰残段已经能维持生活舱"></objective>
   </when>
 </story>

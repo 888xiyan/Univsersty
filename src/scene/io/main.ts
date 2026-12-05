@@ -1,4 +1,14 @@
-import { BoxGeometry, CapsuleGeometry, Mesh, MeshBasicMaterial, Object3D } from 'three'
+import {
+  AmbientLight,
+  BoxGeometry,
+  CapsuleGeometry,
+  FogExp2,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  PCFSoftShadowMap,
+  SphereGeometry,
+} from 'three'
 import type { SpaceContainer } from '../../core/container/SpaceContainer'
 import { updateTransforms } from '../../core/container/TransformTree'
 import { Quat, Vec3 } from '../../core/math64'
@@ -8,7 +18,7 @@ import { CelestialBody } from '../../world/celestial/CelestialBody'
 import { IO_DEFAULTS, createIoBody } from '../../world/io/createIo'
 import { generateOre, type OreDeposit } from '../../world/io/ores'
 import { outlineBlocks, outlineBounds, parseBlueprint, type Blueprint } from '../../voxel/Blueprint'
-import { MOTHERSHIP_BLUEPRINT, SCOUT_BLUEPRINT } from '../../voxel/blueprints/ioShips'
+import { ESCAPE_POD_BLUEPRINT, MOTHERSHIP_BLUEPRINT, SCOUT_BLUEPRINT } from '../../voxel/blueprints/ioShips'
 import { createView } from '../../demos/shared/view'
 import { banner, mountDemo } from '../../demos/shared/mount'
 import { fmt, fmtVec } from '../../demos/shared/format'
@@ -23,6 +33,10 @@ import { StoryEngine, type StoryLine } from '../../narrative/StoryEngine'
 import { StoryModePanel } from '../../narrative/StoryModePanel'
 import { restoreRegistry } from '../../narrative/storyBindings'
 import { SANDBOX_KEY, unpackSandbox } from '../../voxel/sandboxPackage'
+import { AudioBus } from '../../audio/AudioBus'
+import { mountAudioSettings } from '../../audio/AudioSettings'
+import { OPENING_KEY, readStageSettings } from '../../app/stageSettings'
+import { createJupiterDisc, JUPITER_DIR } from './sky'
 import { clearIoSave, loadProgress, manifestKey, readManifest, repairFromCollected, saveProgress, writeManifest } from '../../app/SaveManager'
 import { normalizeLoadout } from '../../app/boot/LoadoutState'
 import { lookRotation, orientOnSurface } from '../../game/camera/look'
@@ -56,6 +70,28 @@ interface OreAnchor {
 export function startIoScene(): () => void {
   const mount = mountDemo('木卫一')
   const view = createView(mount.canvas)
+  view.renderer.shadowMap.enabled = true
+  view.renderer.shadowMap.type = PCFSoftShadowMap
+  view.sun.castShadow = true
+  view.sun.shadow.mapSize.set(1024, 1024)
+  view.sun.shadow.bias = -0.0006
+  view.sun.shadow.normalBias = 0.03
+  const shadow = view.sun.shadow.camera
+  shadow.near = 1
+  shadow.far = 80
+  shadow.left = -26
+  shadow.right = 26
+  shadow.top = 26
+  shadow.bottom = -26
+  shadow.updateProjectionMatrix()
+  const fill = new AmbientLight(0xc4b19a, 0.42)
+  view.scene.add(fill)
+  const haze = new FogExp2(0x8a5a32, 0.000012)
+  const settings = readStageSettings(localStorage)
+  view.scene.fog = settings.haze ? haze : null
+  const jupiter = createJupiterDisc()
+  jupiter.visible = settings.jupiter
+  view.scene.add(jupiter)
   const input = new PointerInput(mount.canvas)
   const body = createIoBody()
   body.localPos.copy(PLANET_OFFSET)
@@ -71,6 +107,7 @@ export function startIoScene(): () => void {
     spawnShip(view.scene, body, '坠毁母舰', MOTHERSHIP_BLUEPRINT, LANDING.clone(), 1.4),
     spawnShip(view.scene, body, '侦查艇', SCOUT_BLUEPRINT, offsetFlat(LANDING, -0.008, 0.001), 1.2),
   ]
+  const escapePod = spawnShip(view.scene, body, '逃生舱', ESCAPE_POD_BLUEPRINT, offsetFlat(LANDING, 0.0046, -0.0022), 0.35)
   const ships = spawned.filter((ship) => loadout.has(ship.id))
   for (const ship of spawned) {
     if (ships.includes(ship)) continue
@@ -79,6 +116,7 @@ export function startIoScene(): () => void {
     disposeMesh(ship.mesh)
   }
   if (ships.length === 0) ships.push(spawnShip(view.scene, body, '坠毁母舰', MOTHERSHIP_BLUEPRINT, LANDING.clone(), 1.4))
+  ships.push(escapePod)
   const anchor = ships[0]!
   let progress = loadProgress(localStorage, body.seed)
   const collected = new Set(progress.collected)
@@ -87,17 +125,48 @@ export function startIoScene(): () => void {
   const onFoot = new OnFoot()
   if (progress.walking && progress.feet) onFoot.enter(new Vec3(progress.feet[0], progress.feet[1], progress.feet[2]), 0)
   const rig = new Object3D()
-  const capsule = new Mesh(new CapsuleGeometry(0.35, 1.1, 4, 8), new MeshBasicMaterial({ color: 0xd8dde6 }))
+  const suit = new MeshStandardMaterial({ color: 0xb7c0cc, roughness: 0.52, metalness: 0.22 })
+  const stripeMat = new MeshStandardMaterial({ color: 0xe0a040, roughness: 0.4, metalness: 0.28 })
+  const capsule = new Mesh(new CapsuleGeometry(0.35, 1.1, 4, 8), suit)
   capsule.position.y = 0.9
+  capsule.castShadow = true
   capsule.frustumCulled = false
   capsule.raycast = () => {}
-  rig.add(capsule)
+  const stripe = new Mesh(new BoxGeometry(0.52, 0.1, 0.36), stripeMat)
+  stripe.position.set(0, 1.08, 0.22)
+  stripe.castShadow = true
+  stripe.raycast = () => {}
+  const helmet = new Mesh(new SphereGeometry(0.22, 12, 8), suit)
+  helmet.position.y = 1.62
+  helmet.castShadow = true
+  helmet.raycast = () => {}
+  rig.add(capsule, stripe, helmet)
   view.scene.add(rig)
   const trace = installConsoleTrace()
   const novaBox = document.createElement('div')
   novaBox.className = 'nova'
   novaBox.hidden = true
+  novaBox.innerHTML = '<i class="nova-mark" aria-hidden="true">N</i><span></span>'
+  const novaText = novaBox.querySelector('span')!
   mount.canvas.parentElement?.append(novaBox)
+  const repairBar = document.createElement('div')
+  repairBar.className = 'repair-bar'
+  repairBar.innerHTML = '<span></span>'
+  const repairFill = repairBar.querySelector('span')!
+  mount.canvas.parentElement?.append(repairBar)
+  const audio = new AudioBus(localStorage)
+  void audio.playLoop('/assets/audio/io_surface.wav')
+  const audioSettings = mountAudioSettings(mount.canvas.parentElement ?? document.body, audio, {
+    jupiter(on) {
+      jupiter.visible = on
+    },
+    haze(on) {
+      view.scene.fog = on ? haze : null
+    },
+  })
+  let openingLeft = 0
+  const wantOpening = sessionStorage.getItem(OPENING_KEY) === '1'
+  if (wantOpening) sessionStorage.removeItem(OPENING_KEY)
   const registry = restoreRegistry(localStorage)
   const story = new StoryEngine(registry)
   let objective = ''
@@ -105,7 +174,8 @@ export function startIoScene(): () => void {
     const narrator = [...lines].reverse().find((line) => line.type === 'narrator')
     if (narrator && narrator.type === 'narrator') {
       novaBox.hidden = false
-      novaBox.textContent = `${narrator.speaker}：${narrator.text}`
+      novaText.textContent = `${narrator.speaker}：${narrator.text}`
+      void audio.playSfx('/assets/audio/sfx_nova.wav')
     }
     const goal = [...lines].reverse().find((line) => line.type === 'objective')
     if (goal && goal.type === 'objective') objective = goal.text
@@ -121,15 +191,29 @@ export function startIoScene(): () => void {
     .then((response) => response.text())
     .then((html) => {
       story.load(html)
-      say('scene_start')
+      if (wantOpening) {
+        showLines(story.play('mothership_fall'))
+        const dir = offsetFlat(LANDING, 0.0034, -0.0014)
+        const stood = body.worldPos.add(dir.scale(body.getHeightAtDirection(dir)))
+        onFoot.enter(stood, 0.6)
+        onFoot.pitch = 0.82
+        openingLeft = 3.5
+        void audio.playSfx('/assets/audio/sfx_land.wav')
+      } else {
+        say('scene_start')
+      }
     })
     .catch((error: unknown) => console.error('剧情脚本没有载入', error))
+  let terrainStats = { leaves: 0, voxelStage: null as string | null, blockSize: 0 }
   const feedback = new FeedbackPanel(mount.canvas.parentElement ?? document.body, () => ({
     renderer: glRenderer(view.renderer.getContext()),
     fps,
     position: [onFoot.active ? onFoot.feet.x : cameraPos.x, onFoot.active ? onFoot.feet.y : cameraPos.y, onFoot.active ? onFoot.feet.z : cameraPos.z],
     parents: parentNames(onFoot.interior ? anchor.body : body),
     consoleLines: trace.lines,
+    leaves: terrainStats.leaves,
+    voxelStage: terrainStats.voxelStage,
+    blockSize: terrainStats.blockSize,
   }))
   const storyMode = new StoryModePanel(mount.canvas.parentElement ?? document.body, registry, localStorage, () => feedback.toggle())
   let fps = 30
@@ -201,6 +285,13 @@ export function startIoScene(): () => void {
       else storyMode.toggle()
     }
     const paused = feedback.isOpen || storyMode.isOpen
+    if (openingLeft > 0) {
+      openingLeft = Math.max(0, openingLeft - dt)
+      if (openingLeft === 0) {
+        say('scene_start')
+        say('landed')
+      }
+    }
     const look = input.consumeLook()
     if (!paused && !onFoot.active) {
       yaw -= look.x * 0.0022
@@ -295,8 +386,8 @@ export function startIoScene(): () => void {
         const volume = shipVolume(ship.body.worldPos, ship.body.worldRot, ship.center, ship.blocks)
         return hollowInterior(volume.worldToLocal(eye), ship.bounds, (x, y, z) => ship.blocks.has(`${x},${y},${z}`))
       })
-      const wish = paused ? { right: 0, forward: 0 } : wishAxes(input)
-      onFoot.step(dt, wish.right, wish.forward, body.worldPos, (dir) => body.getHeightAtDirection(dir), volumes, interior)
+      const wish = paused || openingLeft > 0 ? { right: 0, forward: 0 } : wishAxes(input)
+      onFoot.step(dt, wish.right, wish.forward, body.worldPos, (dir) => body.getHeightAtDirection(dir), volumes, interior, body.radius)
       cameraPos.copy(onFoot.cameraPos)
       cameraRot.copy(onFoot.cameraRot)
       if (interior) say('inside_ship')
@@ -308,8 +399,10 @@ export function startIoScene(): () => void {
     view.stars.update(cameraRot)
     view.updateSun(cameraRot)
     const stats = renderer.update(body, cameraPos, view.floating)
+    terrainStats = { leaves: stats.leaves, voxelStage: stats.voxelStage, blockSize: stats.blockSize }
 
     for (const ship of ships) view.floating.sync(ship.mesh, ship.body.worldPos, ship.body.worldRot)
+    view.floating.sync(jupiter, body.worldPos.add(JUPITER_DIR.scale(body.radius + 16000)), new Quat())
     const shipRotInv = anchor.body.worldRot.invert()
     let nearest = 0
     let nearestDistance = Infinity
@@ -337,6 +430,7 @@ export function startIoScene(): () => void {
     if (!paused && input.consumePress('Digit1')) building.select(1)
     if (!paused && input.consumePress('Digit2')) building.select(2)
     if (!paused && input.consumePress('Digit3')) building.select(3)
+    if (!paused && input.consumePress('Digit4')) building.select(4)
     if (!paused && input.consumePress('KeyC')) {
       onFoot.firstPerson = !onFoot.firstPerson
       if (!onFoot.firstPerson) say('third_person')
@@ -348,13 +442,16 @@ export function startIoScene(): () => void {
       nearOre.mesh.visible = false
       progress.repair = repairFromCollected(collected.size)
       say('mined')
+      void audio.playSfx('/assets/audio/sfx_mine.wav')
       if (progress.repair >= 10) say('repair_10')
+      if (progress.repair >= 30) say('repair_30')
       persist(true)
     } else if (!paused) input.consumePress('KeyE')
     const placeClick = input.consumeClick(0)
     const removeClick = input.consumeClick(2)
     if (!paused && building.enabled && placeClick && building.place(view.camera, cameraPos, cameraRot, body.worldPos)) {
       say('placed')
+      void audio.playSfx('/assets/audio/sfx_place.wav')
       if (building.blockCount() >= 5) say('placed_5')
       persist(true)
     }
@@ -363,6 +460,8 @@ export function startIoScene(): () => void {
     building.sync(view.floating)
     const showBody = onFoot.active && !onFoot.firstPerson && !onFoot.interior
     capsule.visible = showBody
+    stripe.visible = showBody
+    helmet.visible = showBody
     if (showBody) {
       const face = facing(onFoot.up, onFoot.yaw)
       view.floating.sync(rig, onFoot.feet, lookRotation(onFoot.up, face.forward))
@@ -375,10 +474,11 @@ export function startIoScene(): () => void {
     const finalHeight = body.getHeightAtDirection(finalDir)
     const finalAltitude = finalDistance - finalHeight
     const near = ores[nearest]
+    repairFill.style.width = `${progress.repair}%`
     mount.setHud(
       [
         banner(),
-        'Alpha-3 · 木卫一行走',
+        'Alpha-8 · 木卫一',
         `天体 ${body.name} · ${body.bodyKind} · ${body.scaleClass} · 半径 ${fmt(body.radius, 0)} m（白膜缩比）`,
         onFoot.active
           ? '步行 · WASD 行走 · E 采集 · B 建造 · C 人称 · V 起飞 · Esc 剧情'
@@ -408,10 +508,21 @@ export function startIoScene(): () => void {
     trace.dispose()
     feedback.dispose()
     storyMode.dispose()
+    audioSettings.dispose()
+    audio.dispose()
     novaBox.remove()
+    repairBar.remove()
+    jupiter.geometry.dispose()
+    const jupiterMaterial = jupiter.material
+    if (jupiterMaterial instanceof MeshStandardMaterial) {
+      jupiterMaterial.map?.dispose()
+      jupiterMaterial.dispose()
+    }
     capsule.geometry.dispose()
-    const capsuleMaterial = capsule.material
-    if (!Array.isArray(capsuleMaterial)) capsuleMaterial.dispose()
+    stripe.geometry.dispose()
+    helmet.geometry.dispose()
+    suit.dispose()
+    stripeMat.dispose()
     panel.remove()
     scan.remove()
     for (const ship of ships) disposeMesh(ship.mesh)
@@ -476,7 +587,7 @@ function spawnShip(
   ship.halfExtents.set(halfX, halfY, halfZ)
   ship.boundingRadius = Math.hypot(halfX, halfY, halfZ)
   planet.addChild(ship)
-  const mesh = createWhiteboxMesh(blocks, 1)
+  const mesh = createWhiteboxMesh(blocks, 1, true)
   mesh.userData.kind = 'ship'
   scene.add(mesh)
   const center = new Vec3(
@@ -502,9 +613,11 @@ function spawnOres(parent: Mesh, seed: number, layer: number, taken: ReadonlySet
   return generateOre(seed, layer).map((deposit) => {
     const mesh = new Mesh(
       new BoxGeometry(6, 6, 6),
-      new MeshBasicMaterial({ color: packColor(deposit.color) }),
+      new MeshStandardMaterial({ color: packColor(deposit.color), roughness: 0.48, metalness: 0.22 }),
     )
     mesh.frustumCulled = false
+    mesh.castShadow = true
+    mesh.receiveShadow = true
     const key = deposit.direction.map((value) => value.toFixed(6)).join(',')
     mesh.visible = !taken.has(key)
     parent.add(mesh)

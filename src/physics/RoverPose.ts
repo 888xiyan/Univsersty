@@ -1,4 +1,5 @@
 import { Quat, Vec3 } from '../core/math64'
+import { pushSamplesFromColumns } from './ColumnContact'
 
 export interface RoverSpec {
   wheelbase: number
@@ -87,16 +88,7 @@ function plantWheels(
   planet: Vec3,
   heightAt: (dir: Vec3) => number,
 ): Vec3 {
-  const belly = -spec.ride + 0.15
-  const wheels = [
-    new Vec3(-spec.track / 2, -spec.ride, -spec.wheelbase / 2),
-    new Vec3(spec.track / 2, -spec.ride, -spec.wheelbase / 2),
-    new Vec3(-spec.track / 2, -spec.ride, spec.wheelbase / 2),
-    new Vec3(spec.track / 2, -spec.ride, spec.wheelbase / 2),
-    new Vec3(0, belly, 0),
-    new Vec3(0, belly, spec.wheelbase * 0.25),
-    new Vec3(0, belly, -spec.wheelbase * 0.25),
-  ]
+  const wheels = roverContactPoints(spec)
   let gap = Infinity
   let dir = new Vec3(0, 1, 0)
   for (const wheel of wheels) {
@@ -125,6 +117,7 @@ export function stepRover(
   planet: Vec3,
   heightAt: (dir: Vec3) => number,
   spec: RoverSpec,
+  surfaceRadius = 0,
 ): { position: Vec3; yaw: number; speed: number; rotation: Quat } {
   const nextYaw = yaw + turn * dt
   const nextSpeed = (speed + throttle * 14 * dt) * Math.exp(-dt * 1.4)
@@ -132,7 +125,24 @@ export function stepRover(
   const forward = posed.rotation.rotate(new Vec3(0, 0, -1))
   const anchor = posed.position.add(forward.scale(nextSpeed * dt))
   const stuck = poseRover(planet, heightAt, anchor, nextYaw, spec)
-  return { position: stuck.position, yaw: nextYaw, speed: nextSpeed, rotation: stuck.rotation }
+  let parked = stuck.position
+  if (surfaceRadius > 0) {
+    parked = pushSamplesFromColumns(parked, stuck.rotation, roverContactPoints(spec), planet, surfaceRadius, heightAt, 0)
+  }
+  return { position: parked, yaw: nextYaw, speed: nextSpeed, rotation: stuck.rotation }
+}
+
+function roverContactPoints(spec: RoverSpec): Vec3[] {
+  const belly = -spec.ride + 0.15
+  return [
+    new Vec3(-spec.track / 2, -spec.ride, -spec.wheelbase / 2),
+    new Vec3(spec.track / 2, -spec.ride, -spec.wheelbase / 2),
+    new Vec3(-spec.track / 2, -spec.ride, spec.wheelbase / 2),
+    new Vec3(spec.track / 2, -spec.ride, spec.wheelbase / 2),
+    new Vec3(0, belly, 0),
+    new Vec3(0, belly, spec.wheelbase * 0.25),
+    new Vec3(0, belly, -spec.wheelbase * 0.25),
+  ]
 }
 
 function tangent(up: Vec3): { east: Vec3; north: Vec3 } {

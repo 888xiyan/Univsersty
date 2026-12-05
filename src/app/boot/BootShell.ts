@@ -3,6 +3,9 @@ import { IO_DEFAULTS } from '../../world/io/createIo'
 import { L1_LOADOUT, normalizeLoadout } from './LoadoutState'
 import { defaultNetworkMode } from './NetworkMode'
 import { clearIoSave, loadProgress, readManifest, writeManifest, type SaveStore } from '../SaveManager'
+import { OPENING_KEY } from '../stageSettings'
+import { AudioBus } from '../../audio/AudioBus'
+import { mountAudioSettings } from '../../audio/AudioSettings'
 import { loadPlot } from '../../voxel/BuildPlot'
 
 const SESSION: SaveStore = {
@@ -14,7 +17,7 @@ const SESSION: SaveStore = {
 /** 离线 Boot。新游戏清掉木卫一存档，继续带着修复进度和基地进去。 */
 export function startBoot(): () => void {
   const app = document.querySelector('#app')
-  if (!app) return () => {}
+  if (!(app instanceof HTMLElement)) return () => {}
   const progress = loadProgress(localStorage, IO_DEFAULTS.seed)
   const blocks = loadPlot(localStorage, IO_DEFAULTS.seed)?.grid.size ?? 0
   const previous = readManifest(sessionStorage.getItem('univsersty:alpha3:manifest'))
@@ -60,11 +63,15 @@ export function startBoot(): () => void {
   panel.append(settings)
   main.append(panel)
   app.append(main)
+  const audio = new AudioBus(localStorage)
+  void audio.playLoop('/assets/audio/boot_menu.wav')
+  const audioSettings = mountAudioSettings(app, audio)
 
   const chosen = () => normalizeLoadout([...loadout.querySelectorAll('input:checked')].map((node) => (node as HTMLInputElement).value))
 
   panel.querySelector('[data-new]')?.addEventListener('click', () => {
     clearIoSave(localStorage, IO_DEFAULTS.seed)
+    sessionStorage.setItem(OPENING_KEY, '1')
     writeManifest(SESSION, { reset: true, loadout: chosen() })
     window.location.assign('/scene/io')
   })
@@ -74,6 +81,8 @@ export function startBoot(): () => void {
   })
 
   return () => {
+    audioSettings.dispose()
+    audio.dispose()
     app.innerHTML = ''
   }
 }
