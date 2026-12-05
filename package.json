@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "visual:bench": "tsx scripts/visual-benchmark.ts",
-    "visual:report": "tsx scripts/generate-visual-report.ts"
+    "visual:report": "tsx scripts/generate-visual-report.ts",
+    "protagonist:analyze": "tsx scripts/analyze-protagonist.ts"
   },
   "dependencies": {
     "three": "0.170.0"
