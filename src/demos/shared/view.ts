@@ -24,8 +24,17 @@ export interface DemoView {
   dispose: () => void
 }
 
-export function createView(canvas: HTMLCanvasElement): DemoView {
-  const renderer = new WebGLRenderer({ canvas, antialias: true })
+export interface ViewOptions {
+  /** 视觉探针 drawImage 需要；仅 Io 等开启遥测时打开。 */
+  preserveDrawingBuffer?: boolean
+}
+
+export function createView(canvas: HTMLCanvasElement, options: ViewOptions = {}): DemoView {
+  const renderer = new WebGLRenderer({
+    canvas,
+    antialias: true,
+    preserveDrawingBuffer: options.preserveDrawingBuffer === true,
+  })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.setClearColor(0x05060a)
   renderer.outputColorSpace = SRGBColorSpace

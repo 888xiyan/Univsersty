@@ -29,6 +29,11 @@ import { IoBuilding } from './building'
 import { OnFoot } from './onFoot'
 import { plotVolume, shipVolume } from './volumes'
 import { FeedbackPanel, installConsoleTrace } from '../../app/feedback/FeedbackPanel'
+import { VisualTelemetryHUD } from '../../app/feedback/VisualTelemetryHUD'
+import { parseVisualBenchConfig } from '../../visual/visualBenchConfig'
+import { VisualBenchRunner } from '../../visual/VisualBenchRunner'
+import { downloadBenchArtifacts } from '../../visual/exportBenchReport'
+import { readMaterialStrategy } from '../../visual/materialStrategy'
 import { StoryEngine, type StoryLine } from '../../narrative/StoryEngine'
 import { StoryModePanel } from '../../narrative/StoryModePanel'
 import { restoreRegistry } from '../../narrative/storyBindings'
@@ -68,8 +73,9 @@ interface OreAnchor {
 }
 
 export function startIoScene(): () => void {
+  const benchConfig = parseVisualBenchConfig()
   const mount = mountDemo('木卫一')
-  const view = createView(mount.canvas)
+  const view = createView(mount.canvas, { preserveDrawingBuffer: true })
   view.renderer.shadowMap.enabled = true
   view.renderer.shadowMap.type = PCFSoftShadowMap
   view.sun.castShadow = true
@@ -155,7 +161,7 @@ export function startIoScene(): () => void {
   const repairFill = repairBar.querySelector('span')!
   mount.canvas.parentElement?.append(repairBar)
   const audio = new AudioBus(localStorage)
-  void audio.playLoop('/assets/audio/io_surface.wav')
+  if (!benchConfig?.skipAudio) void audio.playLoop('/assets/audio/io_surface.wav')
   const audioSettings = mountAudioSettings(mount.canvas.parentElement ?? document.body, audio, {
     jupiter(on) {
       jupiter.visible = on
@@ -187,24 +193,38 @@ export function startIoScene(): () => void {
       console.error(error)
     }
   }
-  void fetch('/assets/narrative/story/io_awakening.story.html')
-    .then((response) => response.text())
-    .then((html) => {
-      story.load(html)
-      if (wantOpening) {
-        showLines(story.play('mothership_fall'))
-        const dir = offsetFlat(LANDING, 0.0034, -0.0014)
-        const stood = body.worldPos.add(dir.scale(body.getHeightAtDirection(dir)))
-        onFoot.enter(stood, 0.6)
-        onFoot.pitch = 0.82
-        openingLeft = 3.5
-        void audio.playSfx('/assets/audio/sfx_land.wav')
-      } else {
-        say('scene_start')
-      }
-    })
-    .catch((error: unknown) => console.error('剧情脚本没有载入', error))
+  if (!benchConfig?.skipStory) {
+    void fetch('/assets/narrative/story/io_awakening.story.html')
+      .then((response) => response.text())
+      .then((html) => {
+        story.load(html)
+        if (wantOpening) {
+          showLines(story.play('mothership_fall'))
+          const dir = offsetFlat(LANDING, 0.0034, -0.0014)
+          const stood = body.worldPos.add(dir.scale(body.getHeightAtDirection(dir)))
+          onFoot.enter(stood, 0.6)
+          onFoot.pitch = 0.82
+          openingLeft = 3.5
+          void audio.playSfx('/assets/audio/sfx_land.wav')
+        } else {
+          say('scene_start')
+        }
+      })
+      .catch((error: unknown) => console.error('剧情脚本没有载入', error))
+  }
   let terrainStats = { leaves: 0, voxelStage: null as string | null, blockSize: 0 }
+  const benchFlags = { autoDive: false, frameOnLanding: false }
+  let benchRunner: VisualBenchRunner | null = null
+  let benchReadyDelay = benchConfig ? 1.2 : 0
+  const telemetry = new VisualTelemetryHUD(mount.canvas.parentElement ?? document.body, mount.canvas, view.renderer, {
+    cameraSpeedMps: () => telemetrySpeed,
+    blockSizeM: () => terrainStats.blockSize,
+    altitudeM: () => telemetryAltitude,
+    fovDeg: view.camera.fov,
+  })
+  let telemetrySpeed = 0
+  let telemetryAltitude = 0
+  let prevTelemetryPos: Vec3 | null = null
   const feedback = new FeedbackPanel(mount.canvas.parentElement ?? document.body, () => ({
     renderer: glRenderer(view.renderer.getContext()),
     fps,
@@ -214,6 +234,8 @@ export function startIoScene(): () => void {
     leaves: terrainStats.leaves,
     voxelStage: terrainStats.voxelStage,
     blockSize: terrainStats.blockSize,
+    visual: (telemetry.last() ?? undefined) as Record<string, unknown> | undefined,
+    materialStrategy: readMaterialStrategy(),
   }))
   const storyMode = new StoryModePanel(mount.canvas.parentElement ?? document.body, registry, localStorage, () => feedback.toggle())
   let fps = 30
@@ -275,16 +297,40 @@ export function startIoScene(): () => void {
     say('landed')
   }
 
+  if (benchConfig?.automated) {
+    benchRunner = new VisualBenchRunner(mount.canvas, view.renderer, benchConfig, {
+      scene: 'scene/io',
+      getBlockSizeM: () => terrainStats.blockSize,
+      getFovDeg: () => view.camera.fov,
+      automation: {
+        body,
+        anchor,
+        planetOffset: PLANET_OFFSET,
+        cameraPos,
+        cameraRot,
+        yaw,
+        pitch,
+        onFoot,
+        building,
+        flags: benchFlags,
+        beginWalk,
+        placeShips: () => placeShips(body, ships),
+      },
+    })
+  }
+
   const stop = startLoop((dt) => {
     const frameRate = dt > 0 ? 1 / dt : fps
     fps = fps * 0.9 + frameRate * 0.1
     saveWait += dt
     placeShips(body, ships)
+    if (benchConfig?.automated && benchRunner?.isRunning) benchRunner.tickBeforeRender(dt)
     if (input.consumePress('Escape')) {
       if (feedback.isOpen) feedback.close()
       else storyMode.toggle()
     }
-    const paused = feedback.isOpen || storyMode.isOpen
+    const autoBench = benchRunner?.isRunning === true
+    const paused = feedback.isOpen || storyMode.isOpen || autoBench
     if (openingLeft > 0) {
       openingLeft = Math.max(0, openingLeft - dt)
       if (openingLeft === 0) {
@@ -297,6 +343,7 @@ export function startIoScene(): () => void {
       yaw -= look.x * 0.0022
       pitch = clamp(pitch - look.y * 0.0022, -1.35, 1.2)
     } else if (!paused) onFoot.applyLook(look.x, look.y)
+    if (input.consumePress('F8')) telemetry.toggle()
     if (!paused && input.consumePress('KeyF')) renderer.setWireframe(!renderer.wireframe)
     if (!paused && !onFoot.active && input.consumePress('KeyG')) {
       autoDive = !autoDive
@@ -313,7 +360,7 @@ export function startIoScene(): () => void {
       persist(true)
     }
 
-    if (!onFoot.active) {
+    if (!autoBench && !onFoot.active) {
       radial.copy(cameraPos).subMut(body.worldPos)
       let distance = radial.length()
       if (distance === 0) radial.set(0, 0, 1)
@@ -322,7 +369,8 @@ export function startIoScene(): () => void {
       const surface = body.getHeightAtDirection(radial)
       const altitude = distance - surface
 
-      if (!paused && autoDive && altitude > 3) {
+      const diving = autoBench ? benchFlags.autoDive : autoDive
+      if (!paused && diving && altitude > 3) {
         const dive = clamp(altitude * 0.55, 40, 2_800) * dt
         const step = Math.min(dive, altitude - 3)
         cameraPos.addMut(radial.scale(-step))
@@ -364,7 +412,7 @@ export function startIoScene(): () => void {
         }
       }
       if (!paused && input.consumePress('KeyV') && altitude < 160) beginWalk()
-    } else if (!paused && input.consumePress('KeyV')) {
+    } else if (!autoBench && !paused && input.consumePress('KeyV')) {
       const forward = onFoot.cameraRot.rotate(new Vec3(0, 0, -1))
       const angles = yawPitchFromForward(forward, onFoot.up)
       yaw = angles.yaw
@@ -380,7 +428,7 @@ export function startIoScene(): () => void {
     const volumes = shipVolumes(ships)
     const plot = building.volume()
     if (plot) volumes.push(plot)
-    if (onFoot.active) {
+    if (!autoBench && onFoot.active) {
       const eye = onFoot.feet.add(onFoot.up.scale(EYE_HEIGHT))
       const interior = ships.some((ship) => {
         const volume = shipVolume(ship.body.worldPos, ship.body.worldRot, ship.center, ship.blocks)
@@ -468,6 +516,10 @@ export function startIoScene(): () => void {
     }
     persist(false)
 
+    telemetrySpeed = prevTelemetryPos ? prevTelemetryPos.distance(cameraPos) / Math.max(dt, 1e-4) : 0
+    if (!prevTelemetryPos) prevTelemetryPos = cameraPos.clone()
+    else prevTelemetryPos.copy(cameraPos)
+
     const finalOffset = cameraPos.sub(body.worldPos)
     const finalDistance = finalOffset.length() || 1
     const finalDir = finalOffset.scale(1 / finalDistance)
@@ -498,6 +550,19 @@ export function startIoScene(): () => void {
     )
     renderScan(scan, ores, nearest, nearestDistance)
     view.renderer.render(view.scene, view.camera)
+
+    telemetryAltitude = finalAltitude
+    telemetry.onFrame(dt * 1000)
+
+    if (benchConfig?.automated && benchRunner) {
+      if (benchReadyDelay > 0) {
+        benchReadyDelay -= dt
+        if (benchReadyDelay <= 0) benchRunner.start()
+      } else {
+        const finished = benchRunner.sampleAfterRender(dt)
+        if (finished) downloadBenchArtifacts(finished, `visual-benchmark-${benchConfig.strategy}`)
+      }
+    }
   })
 
   return () => {
@@ -507,6 +572,7 @@ export function startIoScene(): () => void {
     building.dispose()
     trace.dispose()
     feedback.dispose()
+    telemetry.dispose()
     storyMode.dispose()
     audioSettings.dispose()
     audio.dispose()

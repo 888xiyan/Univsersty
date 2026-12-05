@@ -10,6 +10,8 @@ export interface DebugBundleInput {
   leaves?: number
   voxelStage?: string | null
   blockSize?: number
+  visual?: Record<string, unknown>
+  materialStrategy?: string
 }
 
 export function buildDebugBundle(input: DebugBundleInput): Record<string, unknown> {
@@ -25,6 +27,8 @@ export function buildDebugBundle(input: DebugBundleInput): Record<string, unknow
     leaves: input.leaves ?? null,
     voxelStage: input.voxelStage ?? null,
     blockSize: input.blockSize ?? null,
+    visual: input.visual ?? null,
+    materialStrategy: input.materialStrategy ?? null,
   }
 }
 

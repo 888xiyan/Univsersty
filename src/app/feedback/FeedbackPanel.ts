@@ -41,6 +41,8 @@ export class FeedbackPanel {
       leaves?: number
       voxelStage?: string | null
       blockSize?: number
+      visual?: Record<string, unknown>
+      materialStrategy?: string
     },
   ) {
     this.root = document.createElement('form')
@@ -92,6 +94,8 @@ export class FeedbackPanel {
       leaves: live.leaves,
       voxelStage: live.voxelStage,
       blockSize: live.blockSize,
+      visual: live.visual,
+      materialStrategy: live.materialStrategy,
       note: { type: this.type.value, summary: this.summary.value, steps: this.steps.value },
     })
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })

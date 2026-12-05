@@ -296,6 +296,55 @@ a { color: #8ecbff; }
   padding: 6px 10px;
 }
 
+.visual-telemetry {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  width: min(320px, calc(100% - 28px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(8, 12, 18, 0.9);
+  border: 1px solid rgba(100, 180, 255, 0.45);
+  font-size: 11px;
+  line-height: 1.45;
+  z-index: 12;
+}
+
+.visual-telemetry header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.visual-telemetry pre {
+  margin: 8px 0;
+  white-space: pre-wrap;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+}
+
+.visual-telemetry .bad {
+  color: #ff6b6b;
+  font-weight: 650;
+}
+
+.visual-telemetry-hint {
+  margin: 6px 0 0;
+  opacity: 0.75;
+  font-size: 10px;
+}
+
+.visual-telemetry label {
+  display: block;
+  margin: 4px 0;
+}
+
+.visual-telemetry select {
+  width: 100%;
+  margin-top: 2px;
+}
+
 .scan {
   position: absolute;
   left: 14px;
