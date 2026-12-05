@@ -12,6 +12,8 @@
 | [docs/建造玩法设计.md](docs/建造玩法设计.md) | **建造三核心**：蓝图 × 核心科技 × 稀有材料 |
 | [docs/贴图与材质规范.md](docs/贴图与材质规范.md) | **贴图来源、目录、材质 ID 映射**（Alpha-8） |
 | [docs/experiments/贴图碰撞实验分支.md](docs/experiments/贴图碰撞实验分支.md) | **贴图/碰撞实验 `exp/*` 分支说明** |
+| [docs/experiments/体验服前打磨计划-v1.md](docs/experiments/体验服前打磨计划-v1.md) | **体验服前**：平原几何、2:8 材质、步行日志与穿模 Gate |
+| [docs/experiments/步行回归路线-v1.md](docs/experiments/步行回归路线-v1.md) | ProtagonistLog 标准/陡坡回归路线 |
 | [docs/更新文档-建造闭环与鉴权-2026-12.md](docs/更新文档-建造闭环与鉴权-2026-12.md) | **合并更新**：成长流、施工图编译、科技树、Steam 鉴权 |
 | [docs/开发文档.md](docs/开发文档.md) | 项目结构、技术栈、核心算法、CelestialBody 多尺度 |
 | [docs/世界观与角色设定.md](docs/世界观与角色设定.md) | **Nova** 与主角文明（待补充） |
