@@ -95,6 +95,7 @@ const HANDLED = new Set([
   'KeyT',
   'KeyN',
   'KeyR',
+  'KeyM',
   'F8',
   'Space',
   'ShiftLeft',

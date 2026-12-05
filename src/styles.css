@@ -345,6 +345,43 @@ a { color: #8ecbff; }
   margin-top: 2px;
 }
 
+.protagonist-log {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(100, 180, 255, 0.28);
+}
+
+.protagonist-log header {
+  margin-bottom: 4px;
+}
+
+.protagonist-log p {
+  margin: 4px 0;
+}
+
+.protagonist-log canvas {
+  display: block;
+  width: 100%;
+  height: 36px;
+  border-radius: 6px;
+}
+
+.protagonist-segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.protagonist-segments button {
+  background: #243044;
+  color: #e7eef8;
+  border: 1px solid #3d516c;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
 .scan {
   position: absolute;
   left: 14px;

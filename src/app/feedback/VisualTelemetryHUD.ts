@@ -92,6 +92,10 @@ export class VisualTelemetryHUD {
     this.root.hidden = !this.visible
   }
 
+  isOpen(): boolean {
+    return this.visible
+  }
+
   onFrame(frameMs: number): void {
     if (!this.visible && this.benchmarkFramesLeft <= 0) return
     this.frameCounter++

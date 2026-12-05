@@ -30,6 +30,17 @@ import { OnFoot } from './onFoot'
 import { plotVolume, shipVolume } from './volumes'
 import { FeedbackPanel, installConsoleTrace } from '../../app/feedback/FeedbackPanel'
 import { VisualTelemetryHUD } from '../../app/feedback/VisualTelemetryHUD'
+import { ProtagonistLogPanel } from '../../app/feedback/ProtagonistLogPanel'
+import {
+  downloadProtagonistSession,
+  loadProtagonistSession,
+  ProtagonistSessionLog,
+  saveProtagonistSession,
+  type ProtagonistMeta,
+  type ProtagonistSample,
+} from '../../app/feedback/ProtagonistSessionLog'
+import { parseProtagonistQuery } from '../../app/feedback/protagonistQuery'
+import { applyReplayPose, poseAt } from './replayProtagonist'
 import { parseVisualBenchConfig } from '../../visual/visualBenchConfig'
 import { VisualBenchRunner } from '../../visual/VisualBenchRunner'
 import { downloadBenchArtifacts } from '../../visual/exportBenchReport'
@@ -130,6 +141,15 @@ export function startIoScene(): () => void {
   const building = new IoBuilding(view.scene, body.seed, localStorage)
   const onFoot = new OnFoot()
   if (progress.walking && progress.feet) onFoot.enter(new Vec3(progress.feet[0], progress.feet[1], progress.feet[2]), 0)
+  const protagonistQuery = parseProtagonistQuery(window.location.search)
+  const replaySession = protagonistQuery?.replayId ? loadProtagonistSession(localStorage, protagonistQuery.replayId) : null
+  if (protagonistQuery?.record && !replaySession && !onFoot.active) {
+    const framed = frameBesideWreck(body, anchor)
+    const standUp = radialUp(framed.position, body.worldPos)
+    const standRot = orientOnSurface(standUp, framed.yaw, framed.pitch)
+    onFoot.enterLooking(framed.position, standRot.rotate(new Vec3(0, 0, -1)), body.worldPos, (dir) => body.getHeightAtDirection(dir))
+    onFoot.pitch = framed.pitch
+  }
   const rig = new Object3D()
   const suit = new MeshStandardMaterial({ color: 0xb7c0cc, roughness: 0.52, metalness: 0.22 })
   const stripeMat = new MeshStandardMaterial({ color: 0xe0a040, roughness: 0.4, metalness: 0.28 })
@@ -222,6 +242,49 @@ export function startIoScene(): () => void {
     altitudeM: () => telemetryAltitude,
     fovDeg: view.camera.fov,
   })
+  const protagonistLog = new ProtagonistSessionLog()
+  let logArm = protagonistQuery?.record === true && !replaySession
+  let replayTime = 0
+  let lastWish = { f: 0, r: 0 }
+  const protagonistRound = () => ({
+    id: protagonistQuery?.roundId ?? 'manual',
+    trial: protagonistQuery?.trial ?? 1,
+    label: protagonistQuery?.label ?? 'manual',
+  })
+  const protagonistMeta = (): ProtagonistMeta => ({
+    scene: 'scene/io',
+    gitSha: 'unknown',
+    branch: 'unknown',
+    ioSeed: body.seed,
+    radius: body.radius,
+    heightScale: body.heightScale,
+    materialStrategy: readMaterialStrategy(),
+    colBranch: null,
+    route: protagonistQuery?.route ?? null,
+  })
+  const protagonistPanel = new ProtagonistLogPanel(telemetry.root, {
+    onStart() {
+      if (!onFoot.active || protagonistLog.active) {
+        protagonistPanel.setNote(onFoot.active ? '已经在录' : '先落到地面再开始')
+        return
+      }
+      protagonistLog.start(protagonistRound(), protagonistMeta())
+      telemetry.toggle(true)
+    },
+    onStop() {
+      const session = protagonistLog.stop()
+      if (!session) return
+      const saved = saveProtagonistSession(localStorage, session)
+      downloadProtagonistSession(session)
+      protagonistPanel.setNote(saved ? `已下载。回放 ?protagonistReplay=${session.sessionId}` : '已下载。会话太大，没有留下本地回放')
+      protagonistPanel.sync(protagonistLog, null)
+    },
+    onSegment(name) {
+      protagonistLog.mark('route_segment', name)
+    },
+  })
+  if (protagonistQuery?.record || protagonistQuery?.replayId) telemetry.toggle(true)
+  if (protagonistQuery?.replayId && !replaySession) protagonistPanel.setNote(`找不到会话 ${protagonistQuery.replayId}`)
   let telemetrySpeed = 0
   let telemetryAltitude = 0
   let prevTelemetryPos: Vec3 | null = null
@@ -319,6 +382,28 @@ export function startIoScene(): () => void {
     })
   }
 
+  const footSample = (): ProtagonistSample => {
+    const offset = onFoot.feet.sub(body.worldPos)
+    const feetRadius = offset.length()
+    const dir = feetRadius === 0 ? new Vec3(0, 0, 1) : offset.scale(1 / feetRadius)
+    const shellHeight = body.getHeightAtDirection(dir)
+    const column = body.voxelChunks.sample(dir)
+    return {
+      feet: [onFoot.feet.x, onFoot.feet.y, onFoot.feet.z],
+      up: [onFoot.up.x, onFoot.up.y, onFoot.up.z],
+      yaw: onFoot.yaw,
+      pitch: onFoot.pitch,
+      wish: { f: lastWish.f, r: lastWish.r },
+      interior: onFoot.interior,
+      shellHeight,
+      feetRadius,
+      gap: feetRadius - shellHeight,
+      voxelStage: terrainStats.voxelStage,
+      blockSize: terrainStats.blockSize > 0 ? terrainStats.blockSize : null,
+      columnDelta: column ? column.height - shellHeight : null,
+    }
+  }
+
   const stop = startLoop((dt) => {
     const frameRate = dt > 0 ? 1 / dt : fps
     fps = fps * 0.9 + frameRate * 0.1
@@ -344,6 +429,7 @@ export function startIoScene(): () => void {
       pitch = clamp(pitch - look.y * 0.0022, -1.35, 1.2)
     } else if (!paused) onFoot.applyLook(look.x, look.y)
     if (input.consumePress('F8')) telemetry.toggle()
+    if (input.consumePress('KeyM')) protagonistLog.mark('user_mark')
     if (!paused && input.consumePress('KeyF')) renderer.setWireframe(!renderer.wireframe)
     if (!paused && !onFoot.active && input.consumePress('KeyG')) {
       autoDive = !autoDive
@@ -412,7 +498,7 @@ export function startIoScene(): () => void {
         }
       }
       if (!paused && input.consumePress('KeyV') && altitude < 160) beginWalk()
-    } else if (!autoBench && !paused && input.consumePress('KeyV')) {
+    } else if (!replaySession && !autoBench && !paused && input.consumePress('KeyV')) {
       const forward = onFoot.cameraRot.rotate(new Vec3(0, 0, -1))
       const angles = yawPitchFromForward(forward, onFoot.up)
       yaw = angles.yaw
@@ -428,13 +514,22 @@ export function startIoScene(): () => void {
     const volumes = shipVolumes(ships)
     const plot = building.volume()
     if (plot) volumes.push(plot)
-    if (!autoBench && onFoot.active) {
+    if (replaySession && !autoBench) {
+      const pose = poseAt(replaySession, replayTime)
+      if (pose) {
+        applyReplayPose(onFoot, pose, body.worldPos, (dir) => body.getHeightAtDirection(dir), volumes, body.radius)
+        cameraPos.copy(onFoot.cameraPos)
+        cameraRot.copy(onFoot.cameraRot)
+      }
+      replayTime += dt
+    } else if (!autoBench && onFoot.active) {
       const eye = onFoot.feet.add(onFoot.up.scale(EYE_HEIGHT))
       const interior = ships.some((ship) => {
         const volume = shipVolume(ship.body.worldPos, ship.body.worldRot, ship.center, ship.blocks)
         return hollowInterior(volume.worldToLocal(eye), ship.bounds, (x, y, z) => ship.blocks.has(`${x},${y},${z}`))
       })
       const wish = paused || openingLeft > 0 ? { right: 0, forward: 0 } : wishAxes(input)
+      lastWish = { f: wish.forward, r: wish.right }
       onFoot.step(dt, wish.right, wish.forward, body.worldPos, (dir) => body.getHeightAtDirection(dir), volumes, interior, body.radius)
       cameraPos.copy(onFoot.cameraPos)
       cameraRot.copy(onFoot.cameraRot)
@@ -448,6 +543,12 @@ export function startIoScene(): () => void {
     view.updateSun(cameraRot)
     const stats = renderer.update(body, cameraPos, view.floating)
     terrainStats = { leaves: stats.leaves, voxelStage: stats.voxelStage, blockSize: stats.blockSize }
+    if (logArm && onFoot.active && !replaySession) {
+      protagonistLog.start(protagonistRound(), protagonistMeta())
+      logArm = false
+    }
+    if (protagonistLog.active && onFoot.active && !replaySession) protagonistLog.observe(dt, footSample())
+    protagonistPanel.sync(protagonistLog, replaySession?.sessionId ?? null)
 
     for (const ship of ships) view.floating.sync(ship.mesh, ship.body.worldPos, ship.body.worldRot)
     view.floating.sync(jupiter, body.worldPos.add(JUPITER_DIR.scale(body.radius + 16000)), new Quat())
@@ -535,6 +636,13 @@ export function startIoScene(): () => void {
         onFoot.active
           ? '步行 · WASD 行走 · E 采集 · B 建造 · C 人称 · V 起飞 · Esc 剧情'
           : '飞行 · G 俯冲着陆后步行 · WASD · V 近地步行 · R 高空 · Esc 剧情',
+        ...(replaySession
+          ? [`步行回放 ${replaySession.sessionId}`]
+          : protagonistLog.active || protagonistLog.finished
+            ? [
+                `步行日志 ${protagonistLog.current()?.round.id ?? 'manual'} · ${protagonistLog.frameCount} 帧 · gap ${(protagonistLog.lastGap ?? 0).toFixed(3)} m`,
+              ]
+            : []),
         `母舰修复 ${progress.repair}%`,
         objective ? `目标 ${objective}` : '目标 —',
         building.hud(),
@@ -572,6 +680,7 @@ export function startIoScene(): () => void {
     building.dispose()
     trace.dispose()
     feedback.dispose()
+    protagonistPanel.dispose()
     telemetry.dispose()
     storyMode.dispose()
     audioSettings.dispose()
