@@ -12,3 +12,7 @@ tsconfig.tsbuildinfo
 # 视觉基准自动生成的报告（保留目录占位）
 reports/visual/*
 !reports/visual/.gitkeep
+
+# 步行日志自动生成的会话（保留目录占位）
+reports/protagonist/*
+!reports/protagonist/.gitkeep
