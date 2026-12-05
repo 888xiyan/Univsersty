@@ -1,0 +1,16 @@
+{
+  "escapePod": {
+    "id": "escape_pod",
+    "kind": "blueprint",
+    "scaleClass": "REGULAR",
+    "blueprintId": "ship_escape_pod",
+    "model": null,
+    "note": "占位。模型可缺。"
+  },
+  "mothershipFall": {
+    "id": "mothership_fall",
+    "kind": "timeline",
+    "nodes": [],
+    "note": "空节点。坠落镜头不在本阶段。"
+  }
+}

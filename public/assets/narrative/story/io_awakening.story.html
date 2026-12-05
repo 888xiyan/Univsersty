@@ -1,0 +1,35 @@
+<!-- io_awakening.story.html — 第一幕占位。正文都是占位，speaker 固定 Nova。 -->
+<story id="io_awakening" title="坠落木卫一">
+  <!-- 开场槽位：逃生舱 REGULAR 蓝图槽，模型可缺。见 opening-slots.json -->
+  <slot id="escape_pod" kind="blueprint" scale-class="REGULAR" blueprint-id="ship_escape_pod" note="占位，模型可缺"></slot>
+  <!-- 母舰坠落 timeline 空节点，不放镜头 -->
+  <timeline id="mothership_fall" note="空节点"></timeline>
+
+  <when box="Io_Surface" event="scene_start" once="true">
+    <narrator speaker="Nova">占位：PLACEHOLDER_WAKE。信号回来了，先把第一幕走完。</narrator>
+    <camera mode="first_person" target-box="Io_Surface"></camera>
+    <box-action box="Escape_Pod" type="hold"></box-action>
+  </when>
+
+  <when box="Io_Surface" event="landed" once="true">
+    <narrator speaker="Nova">占位：PLACEHOLDER_LANDED。脚已经落地。</narrator>
+    <objective text="占位：PLACEHOLDER_OBJECTIVE_SURVEY"></objective>
+    <box-action box="Mothership" type="hold"></box-action>
+  </when>
+
+  <when box="Scout_Io" event="mined" once="true">
+    <narrator speaker="Nova">占位：PLACEHOLDER_MINED。矿记进修复账了。</narrator>
+  </when>
+
+  <when box="Mothership" event="placed" once="true">
+    <narrator speaker="Nova">占位：PLACEHOLDER_PLACED。这块站住了。</narrator>
+    <wait-for event="placed_5" count="1"></wait-for>
+    <objective text="占位：PLACEHOLDER_OBJECTIVE_FIVE"></objective>
+  </when>
+
+  <when box="Io_Surface" event="repair_10" once="true">
+    <narrator speaker="Nova">占位：PLACEHOLDER_REPAIR_10。修复过了百分之十。</narrator>
+    <objective text="占位：修复进度 +10%"></objective>
+    <box-action box="Scout_Io" type="note"></box-action>
+  </when>
+</story>

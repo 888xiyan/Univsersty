@@ -10,6 +10,7 @@ import {
   targetCell,
   type KeyValueStore,
 } from '../../voxel/BuildPlot'
+import { applySandbox, type SandboxPackage } from '../../voxel/sandboxPackage'
 import { BUILD_PALETTE, buildBlock, paletteRecord } from '../../voxel/blockPalette'
 import type { BlockVolume } from '../../world/entity/Walker'
 import { plotVolume } from './volumes'
@@ -31,6 +32,7 @@ export class IoBuilding {
     scene: { add(object: Object3D): void },
     seed: number,
     private readonly store: KeyValueStore,
+    private readonly options: { flat?: boolean } = {},
   ) {
     this.seed = seed
     this.ghost = new Mesh(
@@ -68,10 +70,8 @@ export class IoBuilding {
     const point = toWorld(hit.point, cameraPos, cameraRot)
     const normal = toWorldDirection(hit.normal, cameraRot)
     if (!this.plot) {
-      const up = point.sub(planetPos)
-      if (up.lengthSq() === 0) up.set(0, 0, 1)
-      const forward = cameraRot.rotate(new Vec3(0, 0, -1))
-      this.plot = BuildPlot.fromSurface(point, up, forward)
+      const frame = this.surfaceFrame(point, planetPos, cameraRot)
+      this.plot = BuildPlot.fromSurface(point, frame.up, frame.forward)
       this.plot.place(0, 0, 0, this.materialId)
     } else {
       const [x, y, z] = targetCell(this.plot, point, normal)
@@ -117,10 +117,8 @@ export class IoBuilding {
     this.ghost.position.set(cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5)
     this.ghost.visible = true
     if (!this.plot) {
-      const up = point.sub(planetPos)
-      if (up.lengthSq() === 0) up.set(0, 0, 1)
-      const forward = cameraRot.rotate(new Vec3(0, 0, -1))
-      const preview = BuildPlot.fromSurface(point, up, forward)
+      const frame = this.surfaceFrame(point, planetPos, cameraRot)
+      const preview = BuildPlot.fromSurface(point, frame.up, frame.forward)
       this.ghost.position.set(0.5, 0.5, 0.5)
       // 预览锚点只用于这一帧的根变换，真正落地仍在 place()。
       this.preview = preview
@@ -145,6 +143,24 @@ export class IoBuilding {
     return this.plot?.grid.size ?? 0
   }
 
+  cells(): Array<[number, number, number, number]> {
+    return (this.plot?.toCells() ?? []).map((cell) => [cell.x, cell.y, cell.z, cell.id])
+  }
+
+  /** 沙盒格子挂到这块基地上。已有的格子不动。 */
+  adoptSandbox(pack: SandboxPackage, position: Vec3, up: Vec3, forward: Vec3): number {
+    if (pack.blocks.length === 0) return this.blockCount()
+    this.plot = applySandbox(this.plot, pack, position, up, forward)
+    this.persist()
+    return this.blockCount()
+  }
+
+  ensurePlot(position: Vec3, up: Vec3, forward: Vec3): void {
+    if (this.plot) return
+    this.plot = BuildPlot.fromSurface(position, up, forward)
+    this.rebuild()
+  }
+
   volume(): BlockVolume | null {
     return plotVolume(this.plot)
   }
@@ -161,6 +177,14 @@ export class IoBuilding {
     this.ghost.geometry.dispose()
     const material = this.ghost.material
     if (!Array.isArray(material)) material.dispose()
+  }
+
+  private surfaceFrame(point: Vec3, planetPos: Vec3, cameraRot: Quat): { up: Vec3; forward: Vec3 } {
+    const forward = cameraRot.rotate(new Vec3(0, 0, -1))
+    if (this.options.flat) return { up: new Vec3(0, 1, 0), forward }
+    const up = point.sub(planetPos)
+    if (up.lengthSq() === 0) up.set(0, 0, 1)
+    return { up, forward }
   }
 
   private persist(): void {

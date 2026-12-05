@@ -19,7 +19,10 @@ import { IoBuilding } from './building'
 import { OnFoot } from './onFoot'
 import { plotVolume, shipVolume } from './volumes'
 import { FeedbackPanel, installConsoleTrace } from '../../app/feedback/FeedbackPanel'
-import { NovaCue, parseNovaScript } from '../../app/narrative/NovaScript'
+import { StoryEngine, type StoryLine } from '../../narrative/StoryEngine'
+import { StoryModePanel } from '../../narrative/StoryModePanel'
+import { restoreRegistry } from '../../narrative/storyBindings'
+import { SANDBOX_KEY, unpackSandbox } from '../../voxel/sandboxPackage'
 import { clearIoSave, loadProgress, manifestKey, readManifest, repairFromCollected, saveProgress, writeManifest } from '../../app/SaveManager'
 import { normalizeLoadout } from '../../app/boot/LoadoutState'
 import { lookRotation, orientOnSurface } from '../../game/camera/look'
@@ -95,20 +98,32 @@ export function startIoScene(): () => void {
   novaBox.className = 'nova'
   novaBox.hidden = true
   mount.canvas.parentElement?.append(novaBox)
-  let cue: NovaCue | null = null
-  const say = (trigger: string) => {
-    const line = cue?.fire(trigger)
-    if (!line) return
-    novaBox.hidden = false
-    novaBox.textContent = `${line.speaker}：${line.text}`
+  const registry = restoreRegistry(localStorage)
+  const story = new StoryEngine(registry)
+  let objective = ''
+  const showLines = (lines: readonly StoryLine[]) => {
+    const narrator = [...lines].reverse().find((line) => line.type === 'narrator')
+    if (narrator && narrator.type === 'narrator') {
+      novaBox.hidden = false
+      novaBox.textContent = `${narrator.speaker}：${narrator.text}`
+    }
+    const goal = [...lines].reverse().find((line) => line.type === 'objective')
+    if (goal && goal.type === 'objective') objective = goal.text
   }
-  void fetch('/assets/narrative/nova/io_tutorial.json')
-    .then((response) => response.json())
-    .then((data: unknown) => {
-      cue = new NovaCue(parseNovaScript(data))
+  const say = (trigger: string) => {
+    try {
+      showLines(story.signal(trigger))
+    } catch (error) {
+      console.error(error)
+    }
+  }
+  void fetch('/assets/narrative/story/io_awakening.story.html')
+    .then((response) => response.text())
+    .then((html) => {
+      story.load(html)
       say('scene_start')
     })
-    .catch((error: unknown) => console.error('Nova 脚本没有载入', error))
+    .catch((error: unknown) => console.error('剧情脚本没有载入', error))
   const feedback = new FeedbackPanel(mount.canvas.parentElement ?? document.body, () => ({
     renderer: glRenderer(view.renderer.getContext()),
     fps,
@@ -116,6 +131,7 @@ export function startIoScene(): () => void {
     parents: parentNames(onFoot.interior ? anchor.body : body),
     consoleLines: trace.lines,
   }))
+  const storyMode = new StoryModePanel(mount.canvas.parentElement ?? document.body, registry, localStorage, () => feedback.toggle())
   let fps = 30
   let saveWait = 0
   const panel = mountPanel(mount, body, () => {
@@ -140,6 +156,13 @@ export function startIoScene(): () => void {
   const radial = new Vec3()
   const rotated = new Vec3()
   placeShips(body, ships)
+  const landingDir = LANDING.clone().normalize()
+  building.adoptSandbox(
+    unpackSandbox(localStorage.getItem(SANDBOX_KEY)),
+    body.worldPos.add(landingDir.scale(body.getHeightAtDirection(landingDir))),
+    landingDir,
+    new Vec3(0, 1, 0),
+  )
 
   const replaceOres = () => {
     for (const ore of ores) {
@@ -173,8 +196,11 @@ export function startIoScene(): () => void {
     fps = fps * 0.9 + frameRate * 0.1
     saveWait += dt
     placeShips(body, ships)
-    if (input.consumePress('Escape')) feedback.toggle()
-    const paused = feedback.isOpen
+    if (input.consumePress('Escape')) {
+      if (feedback.isOpen) feedback.close()
+      else storyMode.toggle()
+    }
+    const paused = feedback.isOpen || storyMode.isOpen
     const look = input.consumeLook()
     if (!paused && !onFoot.active) {
       yaw -= look.x * 0.0022
@@ -355,9 +381,10 @@ export function startIoScene(): () => void {
         'Alpha-3 · 木卫一行走',
         `天体 ${body.name} · ${body.bodyKind} · ${body.scaleClass} · 半径 ${fmt(body.radius, 0)} m（白膜缩比）`,
         onFoot.active
-          ? '步行 · WASD 行走 · E 采集 · B 建造 · C 人称 · V 起飞 · Esc 反馈'
-          : '飞行 · G 俯冲着陆后步行 · WASD · V 近地步行 · R 高空 · Esc 反馈',
+          ? '步行 · WASD 行走 · E 采集 · B 建造 · C 人称 · V 起飞 · Esc 剧情'
+          : '飞行 · G 俯冲着陆后步行 · WASD · V 近地步行 · R 高空 · Esc 剧情',
         `母舰修复 ${progress.repair}%`,
+        objective ? `目标 ${objective}` : '目标 —',
         building.hud(),
         `体素 ${stats.voxelStage ?? '—'} · 水平块 ${fmt(stats.blockSize, 0)} m`,
         `海拔 ${fmt(finalAltitude, 1)} m · 高度函数 ${fmt(finalHeight, 1)} m · ioSeed ${body.seed}`,
@@ -380,6 +407,7 @@ export function startIoScene(): () => void {
     building.dispose()
     trace.dispose()
     feedback.dispose()
+    storyMode.dispose()
     novaBox.remove()
     capsule.geometry.dispose()
     const capsuleMaterial = capsule.material

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "univsersty://story/opening-slots",
+  "title": "开场槽位",
+  "description": "Alpha-7 只占字段。逃生舱是 REGULAR 蓝图槽，母舰坠落 timeline 没有节点。",
+  "type": "object",
+  "required": ["escapePod", "mothershipFall"],
+  "additionalProperties": false,
+  "properties": {
+    "escapePod": {
+      "type": "object",
+      "required": ["id", "kind", "scaleClass", "blueprintId", "model"],
+      "properties": {
+        "id": { "const": "escape_pod" },
+        "kind": { "const": "blueprint" },
+        "scaleClass": { "const": "REGULAR" },
+        "blueprintId": { "const": "ship_escape_pod" },
+        "model": { "type": "null" },
+        "note": { "type": "string" }
+      }
+    },
+    "mothershipFall": {
+      "type": "object",
+      "required": ["id", "kind", "nodes"],
+      "properties": {
+        "id": { "const": "mothership_fall" },
+        "kind": { "const": "timeline" },
+        "nodes": { "type": "array", "maxItems": 0 },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}
